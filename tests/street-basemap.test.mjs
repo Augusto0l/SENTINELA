@@ -4,7 +4,26 @@ import "../scripts/contracts-runtime.mjs";
 
 const { MAP_VIEWBOX, projectLonLat, RA_BY_CODE } = await import("../src/components/map/raMapData.ts");
 const { streetTileLayout, MAX_STREET_SCALE, STREET_MAX_TILE_ZOOM } = await import("../src/components/map/streetTiles.ts");
-const { focusMapFrame, moveMapFrame, parseMapFrame } = await import("../src/components/map/streetViewport.ts");
+const { focusMapFrame, moveMapFrame, parseMapFrame, streetSceneTransform } = await import("../src/components/map/streetViewport.ts");
+
+test("a matriz da cena preserva a projeção da câmera SVG em desktop e mobile", () => {
+  const world = projectLonLat(-47.885, -15.792);
+  for (const viewBox of [MAP_VIEWBOX, RA_BY_CODE["RA-I"].viewBox]) {
+    const fit = parseMapFrame(viewBox);
+    for (const viewport of [{ width: 1144, height: 614 }, { width: 366, height: 370 }]) {
+      const current = focusMapFrame(fit, viewport, world);
+      const transform = streetSceneTransform(fit, current);
+      const screen = (frame, point) => {
+        const scale = Math.min(viewport.width / frame.width, viewport.height / frame.height);
+        return [(point.x - frame.x - frame.width / 2) * scale + viewport.width / 2,
+          (point.y - frame.y - frame.height / 2) * scale + viewport.height / 2];
+      };
+      const expected = screen(current, world);
+      const projected = screen(fit, { x: world.x * transform.scale + transform.x, y: world.y * transform.scale + transform.y });
+      assert(Math.hypot(projected[0] - expected[0], projected[1] - expected[1]) < 1e-8);
+    }
+  }
+});
 
 test("a base de ruas cobre o enquadramento inteiro em desktop e mobile com poucos tiles", () => {
   for (const [width, height, maxTiles] of [[1144, 614, 40], [366, 370, 20]]) {

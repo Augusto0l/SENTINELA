@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import MapClusterLayer from "@/components/map/MapClusterLayer";
+import PointWebGLLayer from "@/components/map/PointWebGLLayer";
+import { loadRegionMesh } from "@/components/map/loadRegionMesh";
 import SatelliteBoundary from "@/components/map/SatelliteBoundary";
 import StreetBasemap, { StreetAttribution } from "@/components/map/StreetBasemap";
 import {
@@ -19,7 +21,7 @@ import { renderDensityHeatmap, renderProjectedHeatmap } from "@/components/map/h
 import { clusterCell, frameDetail, pointRadius } from "@/components/map/mapSymbols";
 import { officialRaLines } from "@/components/map/raTooltip";
 import { useStreetNavigation } from "@/components/map/useStreetNavigation";
-import type { MapOccurrenceInteraction } from "@/components/map/MapOccurrenceTooltip";
+import type { MapOccurrenceInteraction, MarkerHover } from "@/components/map/MapOccurrenceTooltip";
 import type { PointPublicationStatus } from "@/contracts/persistent-analytics";
 import styles from "@/components/map/AnalyticMap.module.css";
 
@@ -129,15 +131,18 @@ export default function MapaDF({
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number; width: number } | null>(null);
   const [hoveredOcc, setHoveredOcc] = useState<MockOccurrence | null>(null);
   const [openedPoint, setOpenedPoint] = useState<MapOccurrence>();
+  const [webGlReady, setWebGlReady] = useState<boolean>();
+  const [regionWebGlReady, setRegionWebGlReady] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const streetScene = useRef<SVGGElement>(null);
   const heatCanvasRef = useRef<HTMLCanvasElement>(null);
   const heatClipId = useId();
   const [symbolScale, setSymbolScale] = useState(1);
 
   const regions = officialRegions ?? RAS;
   const selectedRA = selectedRaCode ? (officialRegions ? regions.find(region => region.code === selectedRaCode) : RA_BY_CODE[selectedRaCode]) : undefined;
-  const visibleRAs = selectedRA ? [selectedRA] : regions;
+  const visibleRAs = useMemo(() => selectedRA ? [selectedRA] : regions, [selectedRA, regions]);
   const fittedViewBox = selectedRA ? selectedRA.viewBox : MAP_VIEWBOX;
   const [x, y, width, height] = fittedViewBox.split(" ").map(Number);
   const zoom = dashboardZoom ?? 1;
@@ -152,6 +157,14 @@ export default function MapaDF({
   const [viewX, viewY, viewWidth, viewHeight] = viewBox.split(" ").map(Number);
   const onOccurrenceHover = occurrenceInteraction?.onHover;
   const onOccurrenceOpen = occurrenceInteraction?.onOpen;
+  const useWebGl = mapMode === "points" && streetBasemap && analyticMap;
+  useEffect(() => {
+    if (useWebGl && officialRegions) void loadRegionMesh(officialRegions).catch(() => {});
+  }, [useWebGl, officialRegions]);
+  const hoverGlPoint = useCallback((marker: MarkerHover | null) => {
+    setHoveredOcc(marker?.point ?? null);
+    onOccurrenceHover?.(marker);
+  }, [onOccurrenceHover]);
   const openOccurrence = useCallback((point: MapOccurrence) => {
     if (onOccurrenceOpen) onOccurrenceOpen(point);
     else setOpenedPoint(point);
@@ -162,7 +175,8 @@ export default function MapaDF({
     setTooltipPos(null);
     onOccurrenceHover?.(null);
   }, [onOccurrenceHover]);
-  const navigation = useStreetNavigation(svgRef, streetBasemap && mapMode !== "satellite", fittedViewBox, clearHover, focusedPoint);
+  const navigation = useStreetNavigation(svgRef, streetBasemap && mapMode !== "satellite",
+    fittedViewBox, clearHover, focusedPoint, useWebGl && webGlReady === true ? streetScene : undefined);
   const symbolLength = (value: number) => `calc(${value}px * var(--street-fit-ratio, 1))`;
 
   useEffect(() => {
@@ -200,6 +214,7 @@ export default function MapaDF({
     if (focusedPoint) points.push(focusedPoint);
     return points;
   }, [mapMode, focusedPoint, visibleOccs]);
+  const showSvgPoints = mapMode === "points" && (!useWebGl || webGlReady === false || pointOccurrences.length === 0);
   const canOpenPoint = mapMode === "points" || (mapMode === "satellite" && satelliteOccurrences?.visible);
   const activePoint = canOpenPoint && openedPoint
     ? pointOccurrences.find(point => point.occurrenceId === openedPoint.occurrenceId) : undefined;
@@ -276,7 +291,9 @@ export default function MapaDF({
     updateTooltipPosition(e);
   };
 
-  const activeHoveredOcc = mapMode === "points" && hoveredOcc && pointOccurrences.includes(hoveredOcc) ? hoveredOcc : null;
+  const activeHoveredOcc = mapMode === "points" && hoveredOcc &&
+    (useWebGl && webGlReady || pointOccurrences.includes(hoveredOcc)) ? hoveredOcc : null;
+  const gpuRegions = useWebGl && webGlReady && regionWebGlReady && pointOccurrences.length > 0;
   // Persistent maps use the official names and separate statistical occurrences from published map points.
   const tooltipRA = hoveredCode ? (regions.find(ra => ra.code === hoveredCode) ?? RA_BY_CODE[hoveredCode]) : null;
   const raLines = (code: string) => countsUnavailable ? null : officialRegions
@@ -327,13 +344,14 @@ export default function MapaDF({
           cursor: onClickPoint ? "crosshair" : streetBasemap ? undefined : "default" }}
         onClick={handleSvgClick}
       >
-        {streetBasemap && <StreetBasemap fittedViewBox={fittedViewBox} />}
+        <g ref={streetScene} className={styles.streetScene}>
+          {streetBasemap && <StreetBasemap fittedViewBox={fittedViewBox} pointMode={useWebGl && webGlReady === true} />}
 
         {/* RA polygons */}
-        <g>
+        <g className={gpuRegions ? styles.gpuRegions : undefined} data-renderer={gpuRegions ? "webgl-regions" : undefined}>
           {visibleRAs.map((ra) => {
             const count = occurrencesByRa[ra.code] ?? 0;
-            const hovered = hoveredCode === ra.code;
+            const hovered = hoveredCode === ra.code && !(useWebGl && activeHoveredOcc);
             return (
               <path
                 key={ra.code}
@@ -368,6 +386,7 @@ export default function MapaDF({
               />
             );
           })}
+        </g>
         </g>
 
         {/* Heat belongs below geographic boundaries and labels, in the same SVG transform. */}
@@ -448,7 +467,7 @@ export default function MapaDF({
         )}
 
         {/* Points mode */}
-        {mapMode === "points" && (
+        {showSvgPoints && (
           <g data-testid="occurrence-points" data-point-count={pointOccurrences.length}>
             {pointOccurrences.map((p) => (
               <g key={p.id} role={p.occurrenceId ? "button" : undefined} tabIndex={p.occurrenceId ? 0 : undefined}
@@ -539,6 +558,11 @@ export default function MapaDF({
           </g>
         )}
       </svg>
+      {useWebGl && pointOccurrences.length > 0 && <PointWebGLLayer points={pointOccurrences} focusedPoint={focusedPoint} svgRef={svgRef}
+        fittedWidth={width} fittedHeight={height} detail={detail} onReady={setWebGlReady}
+        regions={officialRegions} selectedRegion={selectedRA?.code} hoveredRegion={activeHoveredOcc ? null : hoveredCode}
+        onRegionsReady={setRegionWebGlReady}
+        onHover={hoverGlPoint} onOpen={openOccurrence} />}
 
       {streetBasemap && <>
         <StreetAttribution />

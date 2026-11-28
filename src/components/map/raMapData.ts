@@ -11,6 +11,8 @@ export type RAData = {
   areaKm2: number;
   geometryType: "Polygon" | "MultiPolygon";
   path: string;
+  polygonRingCounts?: readonly number[];
+  polygonVertexCount?: number;
   bounds: { x: number; y: number; width: number; height: number };
   viewBox: string;
   labelPoint: { x: number; y: number };

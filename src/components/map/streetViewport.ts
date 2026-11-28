@@ -11,6 +11,11 @@ export function parseMapFrame(viewBox: string): MapFrame {
   return { x, y, width, height };
 }
 
+export function streetSceneTransform(fit: MapFrame, frame: MapFrame) {
+  const scale = fit.width / frame.width;
+  return { scale, x: fit.x - frame.x * scale, y: fit.y - frame.y * scale };
+}
+
 export function moveMapFrame(frame: MapFrame, fit: MapFrame, viewport: ViewportSize, from: ScreenPoint, to: ScreenPoint,
   factor = 1, focus?: ScreenPoint): MapFrame {
   if (viewport.width <= 0 || viewport.height <= 0) return frame;

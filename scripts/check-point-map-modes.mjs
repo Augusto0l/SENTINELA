@@ -5,6 +5,7 @@ const base = new URL(process.env.SENTINELA_TEST_URL ?? "http://127.0.0.1:3394")
 assert.equal(base.hostname, "127.0.0.1", "Execute contra a demonstração isolada em loopback.")
 const browser = await chromium.launch({ channel: "msedge", headless: true })
 const results = []
+let contextLossChecked = false
 try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const context = await browser.newContext({
@@ -33,9 +34,32 @@ try {
           throw new Error(`${viewport.width}px / ${theme} / ${mode}: ${text} ${errors.join(" | ")}`, { cause: error })
         })
         if (mode === "Pontos") {
-          await layer.getByTestId("occurrence-marker").first().waitFor()
-          assert.equal(await layer.evaluate(element => element.tagName), "g")
-          assert.equal(await layer.getByTestId("occurrence-marker").count(), Number(await layer.getAttribute("data-point-count")))
+          const count = Number(await layer.getAttribute("data-point-count"))
+          assert(count > 0)
+          if (await layer.getAttribute("data-renderer") === "webgl2") {
+            assert.equal(await layer.evaluate(element => element.tagName), "CANVAS")
+            assert.equal(await layer.getByTestId("occurrence-marker").count(), 0)
+            if (viewport.width === 1440 && theme === "escuro" && process.argv.includes("--context-loss")) {
+              await page.getByRole("button", { name: "Aproximar mapa", exact: true }).click()
+              const camera = await page.waitForFunction(() => {
+                const svg = document.querySelector("svg[data-point-camera]")
+                return svg?.dataset.zoomed === "true" && svg.dataset.navigating !== "true" && svg.dataset.pointCamera
+              })
+              assert(await layer.evaluate(canvas => {
+                const extension = canvas.getContext("webgl2").getExtension("WEBGL_lose_context")
+                if (!extension) return false
+                extension.loseContext()
+                return true
+              }))
+              await page.locator('g[data-testid="occurrence-points"]').waitFor()
+              assert.equal(await page.locator("svg[data-zoomed]").getAttribute("viewBox"), await camera.jsonValue())
+              assert.equal(await layer.getByTestId("occurrence-marker").count(), count)
+              contextLossChecked = true
+            }
+          } else {
+            assert.equal(await layer.evaluate(element => element.tagName), "g")
+            assert.equal(await layer.getByTestId("occurrence-marker").count(), count)
+          }
           assert.equal(await page.getByText("Ocorrências agrupadas ou coincidentes", { exact: true }).count(), 0)
           assert(await page.getByTestId("point-symbol-count").isVisible())
         } else if (mode === "Satélite") await layer.locator("path[data-ra-code]").first().waitFor()
@@ -47,6 +71,10 @@ try {
     await context.close()
   }
   console.log(JSON.stringify(results, null, 2))
+  if (process.argv.includes("--context-loss")) {
+    assert(contextLossChecked, "WebGL 2 indisponível para simular a perda de contexto.")
+    console.log("Perda do WebGL: SVG recuperou o enquadramento e todos os pontos.")
+  }
 } finally {
   await browser.close()
 }

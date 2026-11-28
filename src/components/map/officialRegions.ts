@@ -37,8 +37,9 @@ function projectGeometry(geo: RaGeoJSON): RAData[] {
   return geo.features.map(({ properties, geometry }) => {
     const code = properties.ra_codigo
     const legacy = RA_BY_CODE[code]
-    const rings = geometry.type === "Polygon" ? geometry.coordinates as number[][][]
-      : (geometry.coordinates as number[][][][]).flat()
+    const polygons = geometry.type === "Polygon" ? [geometry.coordinates as number[][][]]
+      : geometry.coordinates as number[][][][]
+    const rings = polygons.flat()
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
     const path = rings.map(ring => ring.map(([lon, lat], index) => {
       const { x, y } = projectLonLat(lon, lat)
@@ -50,7 +51,9 @@ function projectGeometry(geo: RaGeoJSON): RAData[] {
     return {
       id: code, code, number: legacy?.number ?? 0, sourceName: properties.ra_nome,
       displayName: legacy?.displayName ?? properties.ra_nome, areaKm2: properties.ra_areakm2 ?? 0,
-      geometryType: geometry.type, path, bounds: { x: minX, y: minY, width, height },
+      geometryType: geometry.type, path, polygonRingCounts: polygons.map(polygon => polygon.length),
+      polygonVertexCount: rings.reduce((total, ring) => total + ring.length, 0),
+      bounds: { x: minX, y: minY, width, height },
       viewBox: `${minX - 12} ${minY - 12} ${width + 24} ${height + 24}`,
       labelPoint: legacy?.labelPoint ?? { x: minX + width / 2, y: minY + height / 2 },
     }

@@ -6,12 +6,18 @@ export function analyticsSql(input: PersistentAnalyticsQuery, source: "legacy" |
   return buildAnalyticsSql(input, source, confirmedMap)
 }
 
+/** The same published population and filters, without a viewport, aggregation or row limit. */
+export function allMapPointsSql(input: PersistentAnalyticsQuery, source: "legacy" | "integrated" = "legacy", confirmedMap = false) {
+  return buildAnalyticsSql(input, source, confirmedMap, undefined, true)
+}
+
 /** Requires the clone-only indexed reader. The HTTP runtime continues to use analyticsSql. */
 export function pointViewportSql(input: PersistentAnalyticsQuery, bbox: PointViewport) {
   return buildAnalyticsSql(input, "integrated", true, pointViewport.parse(bbox))
 }
 
-function buildAnalyticsSql(input: PersistentAnalyticsQuery, source: "legacy" | "integrated", confirmedMap: boolean, viewport?: PointViewport) {
+function buildAnalyticsSql(input: PersistentAnalyticsQuery, source: "legacy" | "integrated", confirmedMap: boolean,
+  viewport?: PointViewport, onlyPoints = false) {
   const query = persistentAnalyticsQuery.parse(input)
   const pcdf = source === "integrated" && query.scope === "pcdf"
   const schema = source === "integrated" ? "sentinela_ocorrencias_analytics" : "sentinela"
@@ -61,7 +67,17 @@ function buildAnalyticsSql(input: PersistentAnalyticsQuery, source: "legacy" | "
   const cells = ANALYTICS_HEAT_CELL_LIMIT
   const cell = (column: string) => `(round(${column}::numeric*500)/500)::float8`
   const heatOverflow = `((SELECT count(*) FROM reference)>${cells} OR (SELECT count(*) FROM heat)>${cells})`
-  const common = `WITH regions AS MATERIALIZED (
+  const mapped = confirmedMap ? `mapped AS MATERIALIZED (
+    SELECT id,${pointRa} AS "raCode",p.latitude,p.longitude,m.code AS "territorialRaCode",
+      CASE WHEN m.fonte='PCDF' AND m.origem='importacao' AND m.localizacao_status IS DISTINCT FROM 'validada'
+        THEN 'pcdf_crs_unverified' ELSE 'validated' END AS "publicationStatus"
+    FROM matched m JOIN ${spatialPoints} p USING(id)${raParam ? `
+    WHERE ${pointRa}=${raParam}::text` : ""}
+  )` : `mapped AS (
+    SELECT id,code AS "raCode",latitude,longitude FROM selected
+    WHERE ${eligiblePoint}
+  )`
+  const pointPopulation = `WITH regions AS MATERIALIZED (
     SELECT id,codigo_interno::text AS code,nome::text AS name FROM ${schema}.regioes_administrativas
   ), ${viewport ? `spatial_candidates AS MATERIALIZED (
     SELECT * FROM ${schema}.pontos_no_enquadramento(${coords})
@@ -86,22 +102,19 @@ function buildAnalyticsSql(input: PersistentAnalyticsQuery, source: "legacy" | "
     SELECT a.ocorrencia_id,a.natureza_id,a.categoria FROM links a JOIN selected s ON s.id=a.ocorrencia_id
     ${pcdf && linkFilters.length ? "WHERE " + linkFilters.join(" AND ") : ""}
   ),
-  ${confirmedMap ? `mapped AS MATERIALIZED (
-    SELECT id,${pointRa} AS "raCode",p.latitude,p.longitude,m.code AS "territorialRaCode",
-      CASE WHEN m.fonte='PCDF' AND m.origem='importacao' AND m.localizacao_status IS DISTINCT FROM 'validada'
-        THEN 'pcdf_crs_unverified' ELSE 'validated' END AS "publicationStatus"
-    FROM matched m JOIN ${spatialPoints} p USING(id)${raParam ? `
-    WHERE ${pointRa}=${raParam}::text` : ""}
-  ),
+  ${mapped}`
+  // Legacy analytics omit occurrence IDs. Keep the same disclosure boundary.
+  if (onlyPoints) return { values, text: `${pointPopulation}
+    SELECT ${confirmedMap ? 'id, "territorialRaCode", "publicationStatus"' : 'NULL::uuid AS id'},
+      "raCode",latitude::float8,longitude::float8 FROM mapped ORDER BY mapped.id` }
+  const common = `${pointPopulation},
   points AS (SELECT * FROM mapped ORDER BY id LIMIT ${limit + 1}),
+  ${confirmedMap ? `
   -- Heat uses weighted 0.002° cells: every published occurrence counts once, however many months are loaded.
   heat AS (SELECT ${cell("latitude")} AS latitude,${cell("longitude")} AS longitude,"raCode",count(*)::int AS weight
     FROM mapped GROUP BY 1,2,3 ORDER BY 1,2,3 LIMIT ${cells + 1}),
   reference AS (SELECT ${cell("latitude")} AS latitude,${cell("longitude")} AS longitude,NULL::text AS "raCode",count(*)::int AS weight
-    FROM ${schema}.pontos_confirmados GROUP BY 1,2 ORDER BY 1,2 LIMIT ${cells + 1})` : `mapped AS (
-    SELECT id,code AS "raCode",latitude,longitude FROM selected
-    WHERE ${eligiblePoint}
-  ), points AS (SELECT * FROM mapped ORDER BY id LIMIT ${limit + 1}), reference AS (
+    FROM ${schema}.pontos_confirmados GROUP BY 1,2 ORDER BY 1,2 LIMIT ${cells + 1})` : `reference AS (
     SELECT id,code AS "raCode",latitude,longitude FROM visible
     WHERE ${eligiblePoint}
     ORDER BY id LIMIT ${limit + 1}

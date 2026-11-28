@@ -1,12 +1,14 @@
 "use client"
 import { useEffect, useMemo, useState } from "react"
 import { usePersistentAnalytics, type AnalyticSelection } from "@/components/analytics/usePersistentAnalytics"
+import { useMapPoints } from "@/components/analytics/useMapPoints"
 import { loadOfficialRegions, projectOfficialRegions } from "@/components/map/officialRegions"
 import { projectLonLat, type RAData } from "@/components/map/raMapData"
 import { queryDemoAnalytics, summarizeDemo, demoPeriodLabel } from "@/data/demoAnalytics"
 import { RA_LIST } from "@/data/mockData"
 import { MOCK_OCCURRENCES } from "@/data/mockOccurrences"
 import type { PersistentAnalyticsData } from "@/contracts/persistent-analytics"
+import type { MapPointRow } from "@/contracts/map-point-list"
 import type { MapOccurrence } from "@/components/map/MapaDF"
 import type { RaGeoJSON } from "@/data/geoLoader"
 import { dashboardPeriod } from "./dashboard-period"
@@ -62,11 +64,11 @@ function summaryOf(data: PersistentAnalyticsData | null, ra: string) {
   }
 }
 
-type DrawablePoint = PersistentAnalyticsData["points"][number] & { weight?: number }
+type DrawablePoint = MapPointRow & { weight?: number }
 function drawPoints(points: readonly DrawablePoint[], names: Record<string, string>): MapOccurrence[] {
   return points.map(({ latitude, longitude, raCode, id, territorialRaCode, publicationStatus, weight }, index) => ({
     ...(weight ? { weight } : {}),
-    id: id ?? String(index), occurrenceId: id, raCode: raCode ?? "", raName: raCode ? (names[raCode] ?? raCode) : "RA espacial não informada",
+    id: id ?? String(index), occurrenceId: id ?? undefined, raCode: raCode ?? "", raName: raCode ? (names[raCode] ?? raCode) : "RA espacial não informada",
     territorialRaName: territorialRaCode ? (names[territorialRaCode] ?? territorialRaCode) : undefined,
     publicationStatus,
     natureza: publicationStatus === "pcdf_crs_unverified" ? "Ponto PCDF publicado" : "Ocorrência localizada",
@@ -74,8 +76,13 @@ function drawPoints(points: readonly DrawablePoint[], names: Record<string, stri
   }))
 }
 
-export function useAnalyticsSource(persistent: boolean, filters: AnalyticSelection, dashboard = false) {
+export function useAnalyticsSource(persistent: boolean, filters: AnalyticSelection, dashboard = false, fullPoints = false) {
   const { data, catalog, pending, error, retry } = usePersistentAnalytics(persistent, filters, dashboard)
+  // Heat/analytics may already have returned the entire cut before Points is selected.
+  const complete = data && !data.pointsTruncated &&
+    (data.eligiblePoints === undefined || data.eligiblePoints === data.points.length)
+  const loadFullPoints = persistent && fullPoints && !complete
+  const pointFeed = useMapPoints(loadFullPoints, filters)
   const [cartography, setCartography] = useState<{ geometry: RaGeoJSON; regions: RAData[] }>()
   const regions = cartography?.regions
   const [geometryError, setGeometryError] = useState(false)
@@ -98,10 +105,12 @@ export function useAnalyticsSource(persistent: boolean, filters: AnalyticSelecti
     return regions.map(region => ({ ...region, displayName: names.get(region.code) ?? region.displayName }))
   }, [regions, catalogNames])
   const names = useMemo(() => Object.fromEntries(officialRegions?.map(region => [region.code, region.displayName]) ?? []), [officialRegions])
-  const points = useMemo(() => drawPoints(data?.points ?? [], names), [data?.points, names])
+  const coordinates = loadFullPoints ? (officialRegions ? pointFeed.points : undefined) : data?.points
+  const points = useMemo(() => drawPoints(coordinates ?? [], names), [coordinates, names])
   const reference = useMemo(() => drawPoints(data?.heatReference ?? [], names), [data?.heatReference, names])
-  const unverifiedPcdfPoints = useMemo(() => data?.unverifiedPcdfPoints ??
-    points.filter(point => point.publicationStatus === "pcdf_crs_unverified").length, [data?.unverifiedPcdfPoints, points])
+  const reportedUnverified = loadFullPoints ? undefined : data?.unverifiedPcdfPoints
+  const unverifiedPcdfPoints = useMemo(() => reportedUnverified ??
+    points.reduce((total, point) => total + Number(point.publicationStatus === "pcdf_crs_unverified"), 0), [reportedUnverified, points])
   const heatCells = data?.heat
   const heat = useMemo(() => heatCells ? drawPoints(heatCells, names) : undefined, [heatCells, names])
   const period = dashboard && data ? dashboardPeriod(data, filters) : null
@@ -120,11 +129,13 @@ export function useAnalyticsSource(persistent: boolean, filters: AnalyticSelecti
     categoryCounts: data?.byCategory ?? [],
     mapSummary: demo?.mapSummary ?? { total: data?.mapTotal ?? 0, byRa: bucketMap(data?.mappedByRa ?? data?.byRa ?? []) },
     mapRecords: demo?.mapRecords ?? points,
-    eligiblePoints: demo?.mapRecords.length ?? data?.eligiblePoints ?? (data?.pointsTruncated ? null : points.length),
+    eligiblePoints: loadFullPoints ? (pointFeed.points?.length ?? null) :
+      demo?.mapRecords.length ?? data?.eligiblePoints ?? (data?.pointsTruncated ? null : points.length),
     unverifiedPcdfPoints,
+    pointsPending: pointFeed.pending, pointsError: pointFeed.error, retryPoints: pointFeed.retry,
     heatReference: persistent ? reference : MOCK_OCCURRENCES,
     heatRecords: persistent ? heat : undefined,
-    heatUnavailable: Boolean(data?.heatUnavailable), pointsTruncated: Boolean(data?.pointsTruncated),
+    heatUnavailable: Boolean(data?.heatUnavailable), pointsTruncated: !loadFullPoints && Boolean(data?.pointsTruncated),
     regionOptions: persistent
       ? officialRegions?.map(region => ({ codigo: region.code, nomeDisplay: region.displayName }))
         ?? catalogRegions?.map(region => ({ codigo: region.code, nomeDisplay: region.name })) ?? []

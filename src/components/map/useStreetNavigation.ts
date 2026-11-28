@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { focusMapFrame, moveMapFrame, parseMapFrame, type MapFrame, type ScreenPoint } from "@/components/map/streetViewport";
+import { focusMapFrame, moveMapFrame, parseMapFrame, streetSceneTransform, type MapFrame, type ScreenPoint } from "@/components/map/streetViewport";
 
 const DISTANCE_THRESHOLD = 5;
 const distance = (a: ScreenPoint, b: ScreenPoint) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: ScreenPoint, b: ScreenPoint) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, enabled: boolean, fittedViewBox: string,
-  onMove: () => void, focus?: ScreenPoint) {
+  onMove: () => void, focus?: ScreenPoint, sceneRef?: RefObject<SVGGElement | null>) {
   const focusX = focus?.x;
   const focusY = focus?.y;
   const saved = useRef<{ fit: string; focusX?: number; focusY?: number; frame: MapFrame } | null>(null);
@@ -18,9 +18,14 @@ export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, ena
     if (!enabled || !element) return;
     const svg = element;
     const fit = parseMapFrame(fittedViewBox);
+    const scene = sceneRef?.current;
+    const cacheBounds = Boolean(scene);
     const point = focusX === undefined || focusY === undefined ? undefined : { x: focusX, y: focusY };
+    let measured = svg.getBoundingClientRect();
+    const measure = () => { measured = svg.getBoundingClientRect(); };
+    const bounds = () => cacheBounds ? measured : svg.getBoundingClientRect();
     const viewport = () => {
-      const { width, height } = svg.getBoundingClientRect();
+      const { width, height } = bounds();
       return { width, height };
     };
     const home = () => point ? focusMapFrame(fit, viewport(), point) : fit;
@@ -37,8 +42,8 @@ export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, ena
     const pointers = new Map<number, ScreenPoint>();
 
     const local = (event: MouseEvent) => {
-      const bounds = svg.getBoundingClientRect();
-      return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+      const { left, top } = bounds();
+      return { x: event.clientX - left, y: event.clientY - top };
     };
     const center = () => {
       const { width, height } = viewport();
@@ -49,10 +54,20 @@ export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, ena
       current = frame;
       saved.current = { fit: fittedViewBox, focusX, focusY, frame };
       const viewBox = `${frame.x} ${frame.y} ${frame.width} ${frame.height}`;
-      if (svg.getAttribute("viewBox") !== viewBox) svg.setAttribute("viewBox", viewBox);
+      if (scene) {
+        if (svg.getAttribute("viewBox") !== fittedViewBox) svg.setAttribute("viewBox", fittedViewBox);
+        if (svg.dataset.pointCamera !== viewBox) {
+          const { scale, x, y } = streetSceneTransform(fit, frame);
+          scene.setAttribute("transform", `matrix(${scale} 0 0 ${scale} ${x} ${y})`);
+          svg.dataset.pointCamera = viewBox;
+        }
+      } else if (svg.getAttribute("viewBox") !== viewBox) svg.setAttribute("viewBox", viewBox);
       const ratio = frame.width / fit.width;
+      const zoomed = String(ratio < 1 - 1e-6);
+      if (svg.dataset.zoomed !== zoomed) svg.dataset.zoomed = zoomed;
+      // In Points/WebGL no SVG symbol radii or cluster levels depend on the camera.
+      if (cacheBounds) return;
       svg.style.setProperty("--street-fit-ratio", String(ratio));
-      svg.dataset.zoomed = String(ratio < 1 - 1e-6);
       const nextLevel = Math.floor(Math.log2(1 / ratio));
       if (nextLevel !== lastLevel) {
         lastLevel = nextLevel;
@@ -85,7 +100,7 @@ export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, ena
       lastTime = time;
       const complete = Math.max(
         Math.abs(current.x - target.x), Math.abs(current.y - target.y), Math.abs(current.width - target.width),
-      ) < current.width / Math.max(1, svg.clientWidth) / 4;
+      ) < current.width / Math.max(1, cacheBounds ? Math.round(measured.width) : svg.clientWidth) / 4;
       if (complete) {
         apply(target);
         stopAnimation();
@@ -115,6 +130,7 @@ export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, ena
     function onWheel(event: WheelEvent) {
       if (!event.deltaY) return;
       event.preventDefault();
+      if (cacheBounds && svg.dataset.navigating !== "true") measure();
       const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? svg.clientHeight : 1;
       const delta = Math.max(-300, Math.min(300, event.deltaY * units));
       zoom(Math.exp(-delta * (event.ctrlKey ? .007 : .0025)), local(event));
@@ -129,6 +145,7 @@ export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, ena
 
     function onPointerDown(event: PointerEvent) {
       if (event.button !== 0 || pointers.size >= 2 || (pointers.size && event.pointerType !== "touch")) return;
+      if (cacheBounds && !pointers.size) measure();
       const point = local(event);
       if (!pointers.size) {
         stopAnimation();
@@ -195,8 +212,12 @@ export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, ena
     }
 
     constrainToViewport();
-    const resize = new ResizeObserver(constrainToViewport);
+    const resize = new ResizeObserver(() => {
+      if (cacheBounds) measure();
+      constrainToViewport();
+    });
     resize.observe(svg);
+    if (cacheBounds) window.addEventListener("scroll", measure, true);
     controls.current = { zoom, reset };
     svg.addEventListener("wheel", onWheel, { passive: false });
     svg.addEventListener("pointerdown", onPointerDown);
@@ -207,7 +228,13 @@ export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, ena
     svg.addEventListener("click", onClick, true);
     return () => {
       resize.disconnect();
+      if (cacheBounds) window.removeEventListener("scroll", measure, true);
       stopAnimation();
+      if (scene) {
+        scene.removeAttribute("transform");
+        if (svg.dataset.pointCamera) svg.setAttribute("viewBox", svg.dataset.pointCamera);
+        delete svg.dataset.pointCamera;
+      }
       controls.current = null;
       svg.removeEventListener("wheel", onWheel);
       svg.removeEventListener("pointerdown", onPointerDown);
@@ -217,7 +244,7 @@ export function useStreetNavigation(svgRef: RefObject<SVGSVGElement | null>, ena
       svg.removeEventListener("lostpointercapture", onLostCapture);
       svg.removeEventListener("click", onClick, true);
     };
-  }, [enabled, fittedViewBox, focusX, focusY, onMove, svgRef]);
+  }, [enabled, fittedViewBox, focusX, focusY, onMove, svgRef, sceneRef]);
 
   return {
     zoom: (factor: number) => controls.current?.zoom(factor),

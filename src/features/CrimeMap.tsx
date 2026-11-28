@@ -40,7 +40,7 @@ export default function CrimeMap({ initialRaCode, initialFilters, persistent = f
   const selectedRaCode = filters.ra || null;
   const [mapMode, setMapMode] = useState<MapMode>(focusedPoint ? "points" : historyView?.mode ?? "heat");
   const [showSatelliteOccurrences, setShowSatelliteOccurrences] = useState(historyView?.showSatelliteOccurrences ?? false);
-  const source = useAnalyticsSource(persistent, filters);
+  const source = useAnalyticsSource(persistent, filters, false, mapMode === "points");
   const { mapRecords: mapOccurrences, mapSummary, summary, officialGeometry, officialRegions } = source;
   const raInfo = selectedRaCode ? source.regionOptions.find((ra) => ra.codigo === selectedRaCode) : null;
   const focusedRaName = source.regionOptions.find(ra => ra.codigo === focusedPoint?.raCode)?.nomeDisplay ?? focusedPoint?.raCode;
@@ -100,7 +100,7 @@ export default function CrimeMap({ initialRaCode, initialFilters, persistent = f
         <p data-testid="analytics-total" data-count={summary.total} className={analyticsStyles.mapTotal}>{raPoints === null
           ? `${summary.total.toLocaleString("pt-BR")} ocorrências únicas no recorte aplicado`
           : <>{summary.total.toLocaleString("pt-BR")} {summary.total === 1 ? "ocorrência única" : "ocorrências únicas"} com vínculo territorial validado na RA · <span data-testid="analytics-ra-points" data-count={raPoints}>{raPoints.toLocaleString("pt-BR")} {raPoints === 1 ? "ponto localizado" : "pontos localizados"} espacialmente na RA</span></>}</p>
-        {mapMode === "points" && <p className={analyticsStyles.mapTotal} data-testid="analytics-eligible-points" data-count={source.eligiblePoints ?? undefined}>
+        {mapMode === "points" && !source.pointsPending && <p className={analyticsStyles.mapTotal} data-testid="analytics-eligible-points" data-count={source.eligiblePoints ?? undefined}>
           {source.eligiblePoints === null ? "Total de pontos elegíveis indisponível" : `${source.eligiblePoints.toLocaleString("pt-BR")} pontos geograficamente elegíveis no recorte`}
         </p>}
         {mapMode === "points" && source.unverifiedPcdfPoints > 0 && <p className={analyticsStyles.mapTotal}>
@@ -194,11 +194,12 @@ export default function CrimeMap({ initialRaCode, initialFilters, persistent = f
               countsUnavailable={source.pending}
               focusedPoint={selectedPoint}
             />}
-            {source.pending && source.officialRegions && <p className={analyticsStyles.mapNotice} role="status">Carregando ocorrências…</p>}
+            {(source.pending || source.pointsPending) && source.officialRegions && <p className={analyticsStyles.mapNotice} role="status">Carregando ocorrências…</p>}
+            {source.pointsError && <p role="alert" className={analyticsStyles.mapNotice}>{source.pointsError} <button type="button" onClick={source.retryPoints}>Tentar novamente</button></p>}
             {source.heatUnavailable && mapMode === "heat" && <p className={analyticsStyles.mapNotice} role="status">Calor indisponível: a base de referência excede o limite de pontos.</p>}
             {source.pointsTruncated && (mapMode === "points" || mapMode === "clusters" || (mapMode === "satellite" && showSatelliteOccurrences)) &&
               <p className={analyticsStyles.mapNotice} role="status">Cobertura parcial. A camada recebeu {mapOccurrences.length.toLocaleString("pt-BR")} pontos no limite da consulta. Restrinja os filtros para reduzir o recorte.</p>}
-            {persistent && source.officialRegions && !source.pending && mapMode !== "satellite" &&
+            {persistent && source.officialRegions && !source.pending && !source.pointsPending && !source.pointsError && mapMode !== "satellite" &&
               (mapMode === "heat" ? !source.heatUnavailable && (source.heatRecords ?? mapOccurrences).length === 0 : mapOccurrences.length === 0) &&
               !(mapMode === "points" && selectedPoint) &&
               <p className={analyticsStyles.mapNotice} role="status">Nenhum ponto elegível para exibição no recorte.</p>}

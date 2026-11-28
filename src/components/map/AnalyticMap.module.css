@@ -18,6 +18,8 @@
 }
 .legendSymbol { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: middle; border: 1px solid #c6ddff; }
 .pointSymbol { background: #ef4444; border-color: #fecaca; }
+.webglPointOverlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.webglPointKeyboard { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .pointsCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .pointHalo {
   position: absolute;
@@ -111,6 +113,10 @@
 .streetNavigation[data-zoomed="true"] { cursor: grab; }
 .streetNavigation[data-navigating="true"] :is(g, path, circle),
 .streetNavigation[data-navigating="true"] { cursor: grabbing !important; }
+.streetNavigation[data-point-camera][data-navigating="true"] .streetScene { pointer-events: none; }
+.gpuRegions path { opacity: 0; }
+.gpuRegions path:focus-visible { opacity: 1; fill: transparent; stroke: transparent; outline: 2px solid var(--heatmap-border-hover); }
+.streetNavigation[data-navigating="true"] .gpuRegions { display: none; }
 .streetControls {
   position: absolute;
   top: 10px;

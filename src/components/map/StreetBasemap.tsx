@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { STREET_TILE_SIZE, streetTileLayout } from "@/components/map/streetTiles";
 import { parseMapFrame } from "@/components/map/streetViewport";
 import styles from "@/components/map/AnalyticMap.module.css";
@@ -11,7 +11,7 @@ function tilesReady(group: Element | null | undefined) {
   return Boolean(group && !group.querySelector('img:not([data-street-tile="loaded"])'));
 }
 
-export default function StreetBasemap({ fittedViewBox }: { fittedViewBox: string }) {
+function StreetBasemap({ fittedViewBox, pointMode }: { fittedViewBox: string; pointMode?: boolean }) {
   const layer = useRef<SVGGElement>(null);
   const [batches, setBatches] = useState<{ current?: TileBatch; fallback?: TileBatch }>({});
 
@@ -19,15 +19,19 @@ export default function StreetBasemap({ fittedViewBox }: { fittedViewBox: string
     const svg = layer.current?.ownerSVGElement;
     if (!svg) return;
     const fittedWidth = parseMapFrame(fittedViewBox).width;
+    let measured = svg.getBoundingClientRect();
+    let lastSignature = "";
     const update = () => {
-      const { width, height } = svg.getBoundingClientRect();
-      const viewBox = svg.getAttribute("viewBox") ?? fittedViewBox;
+      const { width, height } = pointMode ? measured : svg.getBoundingClientRect();
+      const viewBox = svg.dataset.pointCamera ?? svg.getAttribute("viewBox") ?? fittedViewBox;
       const layout = streetTileLayout(viewBox, width, height, 32);
       if (!layout.tiles.length) return;
       const suffix = window.devicePixelRatio > 1.25 || parseMapFrame(viewBox).width <= fittedWidth * .55 ? "@2x" : "";
       const first = layout.tiles[0].id, last = layout.tiles[layout.tiles.length - 1].id;
       const level = first.split("/")[0] + suffix;
       const signature = `${first}:${last}:${suffix}`;
+      if (pointMode && signature === lastSignature) return;
+      lastSignature = signature;
       setBatches(previous => {
         if (previous.current?.signature === signature) return previous;
         const fallback = previous.current?.level === level ? previous.fallback
@@ -35,13 +39,16 @@ export default function StreetBasemap({ fittedViewBox }: { fittedViewBox: string
         return { current: { ...layout, level, signature, suffix }, fallback };
       });
     };
-    const resize = new ResizeObserver(update);
+    const resize = new ResizeObserver(([entry]) => {
+      measured = entry.contentRect;
+      update();
+    });
     const frame = new MutationObserver(update);
     resize.observe(svg);
-    frame.observe(svg, { attributes: true, attributeFilter: ["viewBox"] });
+    frame.observe(svg, { attributes: true, attributeFilter: ["viewBox", "data-point-camera"] });
     update();
     return () => { resize.disconnect(); frame.disconnect(); };
-  }, [fittedViewBox]);
+  }, [fittedViewBox, pointMode]);
 
   useEffect(() => {
     const { current, fallback } = batches;
@@ -91,6 +98,8 @@ export default function StreetBasemap({ fittedViewBox }: { fittedViewBox: string
     </g>
   );
 }
+
+export default memo(StreetBasemap);
 
 export function StreetAttribution() {
   return (

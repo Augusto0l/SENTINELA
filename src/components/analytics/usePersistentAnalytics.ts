@@ -9,7 +9,7 @@ import type { DemoFilters } from "@/data/demoAnalytics"
 export type AnalyticSelection = DemoFilters & { category?: string }
 const isolatedAnalyticsResponse = pcdfResponse(persistentAnalyticsData)
 
-function search(filters: AnalyticSelection) {
+export function analyticsSearch(filters: AnalyticSelection) {
   const query = new URLSearchParams()
   for (const key of ["ra", "nature", "category", "hour"] as const) {
     if (filters[key]) query.set(key, filters[key])
@@ -22,7 +22,7 @@ function search(filters: AnalyticSelection) {
 }
 
 export function usePersistentAnalytics(enabled: boolean, filters: AnalyticSelection, dashboard = false) {
-  const url = enabled ? `${PERSISTENT_ANALYTICS_PATH}?${dashboard ? "scope=pcdf&" : ""}${search(filters)}` : ""
+  const url = enabled ? `${PERSISTENT_ANALYTICS_PATH}?${dashboard ? "scope=pcdf&" : ""}${analyticsSearch(filters)}` : ""
   const [attempt, setAttempt] = useState(0)
   // A return to the same URL is a new request if another filter ran in between.
   const request = useMemo(() => ({ url, attempt }), [url, attempt])
