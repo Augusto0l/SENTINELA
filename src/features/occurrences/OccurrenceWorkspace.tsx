@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useCallback, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import Button from "@/components/ui/button"
 import Header from "@/components/Header"
 import NavigationIcon, { type NavigationIconName } from "@/components/NavigationIcon"
@@ -29,6 +29,23 @@ const stateNames = {
 } as const
 const issueStates = { aberta: "Aberta", em_analise: "Em análise", resolvida: "Resolvida", encerrada_sem_solucao: "Encerrada sem solução" }
 const issuePriorities = { alta: "alta", media: "média", baixa: "baixa" }
+const importedFieldLabels: Record<string, string> = {
+  ano_registro: "Ano do registro", unidade_registro: "Unidade de registro", numero_registro: "Número do registro",
+  ocorrencia_chave: "Chave da ocorrência", ano_fato: "Ano do fato", data_inicio_fato_original: "Data e hora originais do início do fato",
+  data: "Data do fato", horario: "Horário do fato", natureza_original: "Natureza criminal original", crime_tentado: "Crime tentado",
+  natureza_padronizada_pcdf: "Natureza padronizada pela PCDF", natureza_sentinela_codigo: "Código da natureza no SENTINELA",
+  classificacao_status: "Situação da classificação", versao_mapeamento: "Versão do mapeamento",
+  cidade_endereco_original: "Cidade original", ra_original: "Região Administrativa original", area_endereco_original: "Área do endereço original",
+  quadra_endereco_original: "Quadra original", ra_codigo: "Código da Região Administrativa", local: "Local do fato",
+  latitude_geo_original: "Latitude geográfica original", longitude_geo_original: "Longitude geográfica original",
+  latitude_utm_original: "Latitude UTM original", longitude_utm_original: "Longitude UTM original",
+  latitude: "Latitude", longitude: "Longitude", coordenada_status: "Situação das coordenadas",
+  flagrante: "Flagrante", unidade_apuracao: "Unidade de apuração", fonte: "Fonte do registro",
+  linha_origem_id: "Identificador da linha de origem", linha_xml: "Linha do XML", aba_origem: "Aba de origem",
+  versao_tratamento: "Versão do tratamento",
+}
+const importedFieldLabel = (name: string) => Object.prototype.hasOwnProperty.call(importedFieldLabels, name)
+  ? `${importedFieldLabels[name]} (${name})` : name
 const empty = { identificacao: "", ra: "", natureza: "", categoria: "", competencia: "", situacao: "", dataInicial: "", dataFinal: "" }
 const civilDate = (value: string | null) => value ? value.split("-").reverse().join("/") : "—"
 const count = (value: number | null | undefined) => value == null ? "—" : formatCount(value)
@@ -40,17 +57,6 @@ function SummaryItem({ icon, label, children }: { icon: NavigationIconName; labe
     <dt>{label}</dt>
     <dd>{children}</dd>
   </div>
-}
-
-function DetailSection({ title, count, open, children }: { title: string; count?: number; open?: boolean; children: ReactNode }) {
-  return <details className={styles.associationSection} open={open}>
-    <summary>
-      <NavigationIcon name="chevron" size={13} />
-      {title}
-      {count !== undefined && <span>({formatCount(count)})</span>}
-    </summary>
-    {children}
-  </details>
 }
 
 function ImportedDetail({ row, manage, onClose }: { row: LocalOccurrenceRow; manage: boolean; onClose: () => void }) {
@@ -78,26 +84,71 @@ function ImportedDetail({ row, manage, onClose }: { row: LocalOccurrenceRow; man
     <div className={styles.associationBody} aria-busy={state.loading}>
       {state.loading && <p role="status">Carregando detalhes…</p>}
       {state.error && <ReadError error={state.error} retry={() => setRetry(n => n + 1)} />}
-      {record && <>
-        <ImportedAssociation row={row} record={record} />
+      {record && <ImportedAssociation row={row} record={record} review={<>
         {history.data && <AssociationHistory data={history.data} />}
         {manage && history.error && <ReadError error={history.error} retry={() => setRetry(n => n + 1)} />}
-      </>}
+      </>} />}
     </div>
   </Dialog>
 }
 
-function ImportedAssociation({ row, record }: { row: LocalOccurrenceRow; record: ReturnType<typeof importedOccurrenceDetail.parse> }) {
-  const [identification, dates, nature, location, ...otherGroups] = pcdfFieldGroups
+function ImportedAssociation({ row, record, review }: {
+  row: LocalOccurrenceRow; record: ReturnType<typeof importedOccurrenceDetail.parse>; review: ReactNode;
+}) {
+  const id = useId()
+  const [active, setActive] = useState(0)
+  const [identification, dates, nature, location, coordinates, complementary, technical] = pcdfFieldGroups
   const fields = (names: readonly string[]) => names.filter(name => Object.prototype.hasOwnProperty.call(record.campos, name))
-    .map(name => ({ label: name, value: record.campos[name] }))
-  const policeFields = fields(identification[1])
-  const dateFields = fields(dates[1])
-  const natureFields = fields([...nature[1], ...location[1]])
-  const other = fields(Object.keys(record.campos).filter(name => !fieldCategory.has(name)))
-  const rawGroups = [...otherGroups.map(([title, names]) => ({ title, items: fields(names) })),
-    { title: "Outros campos", items: other }].filter(group => group.items.length)
+    .map(name => ({ label: importedFieldLabel(name), value: record.campos[name] }))
+  const technicalFields = fields(technical[1])
+  const natureFields = [...nature[1], "natureza_padronizada_pcdf", "natureza_sentinela_codigo", "classificacao_status", "versao_mapeamento",
+    ...location[1], ...coordinates[1]]
+  const otherFields = fields([...complementary[1], ...Object.keys(record.campos).filter(name => !fieldCategory.has(name))]
+    .filter(name => !natureFields.includes(name)))
   const total = record.pendencias.length
+  const tabs = [
+    { label: `Pendências (${formatCount(total)})`, content: <>
+      <div className={styles.associationPanelHeading}>
+        <span className={styles.associationIcon}><NavigationIcon name="alert" size={19} /></span>
+        <h3>Pendências registradas</h3>
+      </div>
+      {total ? <ul className={styles.associationIssues}>{record.pendencias.map(issue =>
+        <li key={issue.campo + ":" + issue.regra}>
+          <span className={styles.issueIcon}><NavigationIcon name="alert" size={20} /></span>
+          <div><strong>{importedFieldLabel(issue.campo)}</strong>
+            <small>{issueStates[issue.situacao]} · Prioridade {issuePriorities[issue.prioridade]}</small>
+            <p>{issue.motivo.replace(/_/g, " ")}</p>
+          </div>
+        </li>)}</ul> : <p className={styles.associationEmpty}>Nenhuma pendência registrada para esta linha.</p>}
+    </> },
+    { label: "Proveniência", content: <>
+      <Fields items={[
+        { label: "Arquivo", value: record.arquivo },
+        { label: "Linha de origem", value: <span className={styles.associationId}>{record.origemId}</span> },
+        { label: "Linha de staging", value: <span className={styles.associationId}>{record.stagingId}</span> },
+        { label: "Registro no CSV", value: formatCount(record.ordinal) },
+        { label: "Lote", value: <span className={styles.associationId}>{record.lote}</span> },
+        { label: "Execução", value: <span className={styles.associationId}>{record.execucao}</span> },
+      ]} />
+      {technicalFields.length > 0 && <><h3>{technical[0]}</h3><Fields items={technicalFields} /></>}
+      {review}
+    </> },
+    { label: identification[0], content: <Fields items={fields(identification[1])} /> },
+    { label: "Natureza e local", content: <Fields items={fields(natureFields)} /> },
+    { label: dates[0], content: <Fields items={fields(dates[1])} /> },
+    { label: "Demais campos", content: <Fields items={otherFields} /> },
+  ]
+  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = tabs.length - 1
+    const positions = new Map([["ArrowLeft", index === 0 ? last : index - 1],
+      ["ArrowRight", index === last ? 0 : index + 1], ["Home", 0], ["End", last]])
+    const next = positions.get(event.key)
+    if (next === undefined) return
+    event.preventDefault()
+    setActive(next)
+    event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus()
+  }
+
   return <>
     <dl className={styles.associationSummary} aria-label="Resumo da associação">
       <SummaryItem label="Identificação" icon="hash">
@@ -107,53 +158,17 @@ function ImportedAssociation({ row, record }: { row: LocalOccurrenceRow; record:
       <SummaryItem label="Competência" icon="calendar">{formatMonth(record.competencia)}</SummaryItem>
       <SummaryItem label="Situação" icon="layers">
         <span className={styles.state} data-state={record.situacao}>{stateNames[record.situacao]}</span>
-        <small>{formatCount(total)} {total === 1 ? "pendência" : "pendências"}</small>
       </SummaryItem>
-      <SummaryItem label="Lote" icon="layers"><span className={styles.associationId}>{record.lote}</span></SummaryItem>
-      <SummaryItem label="Execução" icon="settings"><span className={styles.associationId}>{record.execucao}</span></SummaryItem>
     </dl>
-    <div className={styles.associationColumns}>
-      <section className={styles.associationPanel} aria-labelledby="association-issues">
-        <div className={styles.associationPanelHeading}>
-          <span className={styles.associationIcon}><NavigationIcon name="alert" size={19} /></span>
-          <div><h3 id="association-issues">Pendências registradas ({formatCount(total)})</h3>
-            <p>Inconsistências encontradas nesta associação importada.</p></div>
-        </div>
-        {total ? <ul className={styles.associationIssues}>{record.pendencias.map(issue =>
-          <li key={issue.campo + ":" + issue.regra}>
-            <span className={styles.issueIcon}><NavigationIcon name="alert" size={20} /></span>
-            <div><strong>{issue.campo}</strong>
-              <small>{issueStates[issue.situacao]} · Prioridade {issuePriorities[issue.prioridade]}</small>
-              <p>{issue.motivo.replace(/_/g, " ")}</p>
-            </div>
-          </li>)}</ul> : <p className={styles.associationEmpty}>Nenhuma pendência registrada para esta linha.</p>}
-      </section>
-      <section className={styles.associationPanel} aria-labelledby="association-fields">
-        <div className={styles.associationPanelHeading}>
-          <span className={styles.associationIcon}><NavigationIcon name="records" size={19} /></span>
-          <div><h3 id="association-fields">{Object.keys(record.campos).length} campos do arquivo recebido</h3>
-            <p>Dados técnicos da importação, proveniência e identificadores.</p></div>
-        </div>
-        <DetailSection title="Proveniência" open>
-          <Fields items={[
-            { label: "Arquivo", value: record.arquivo },
-            { label: "Linha de origem", value: <span className={styles.associationId}>{record.origemId}</span> },
-            { label: "Linha de staging", value: <span className={styles.associationId}>{record.stagingId}</span> },
-            { label: "Registro no CSV", value: formatCount(record.ordinal) },
-            { label: "Lote", value: <span className={styles.associationId}>{record.lote}</span> },
-            { label: "Execução", value: <span className={styles.associationId}>{record.execucao}</span> },
-          ]} />
-        </DetailSection>
-        <DetailSection title={identification[0]} count={policeFields.length} open><Fields items={policeFields} /></DetailSection>
-        <DetailSection title="Natureza e local" count={natureFields.length}><Fields items={natureFields} /></DetailSection>
-        <DetailSection title={dates[0]} count={dateFields.length}><Fields items={dateFields} /></DetailSection>
-        <DetailSection title="Demais campos recebidos" count={rawGroups.reduce((sum, group) => sum + group.items.length, 0)}>
-          {rawGroups.map(group => <div className={styles.associationSubgroup} key={group.title}>
-            <h4>{group.title}</h4><Fields items={group.items} />
-          </div>)}
-        </DetailSection>
-      </section>
+    <div className={`${styles.switcher} ${styles.associationTabs}`} role="tablist" aria-label="Detalhes da associação">
+      {tabs.map(({ label }, index) => <button key={label} type="button" role="tab" id={`${id}-tab-${index}`}
+        aria-selected={active === index} aria-controls={`${id}-panel-${index}`} tabIndex={active === index ? 0 : -1}
+        onClick={() => setActive(index)} onKeyDown={event => moveTab(event, index)}>{label}</button>)}
     </div>
+    {tabs.map(({ label, content }, index) => <section key={label} role="tabpanel" id={`${id}-panel-${index}`}
+      aria-labelledby={`${id}-tab-${index}`} className={styles.associationPanel} hidden={active !== index} tabIndex={0}>
+      {active === index && content}
+    </section>)}
   </>
 }
 
