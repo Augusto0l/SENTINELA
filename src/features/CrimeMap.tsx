@@ -40,7 +40,7 @@ export default function CrimeMap({ initialRaCode, initialFilters, persistent = f
   const selectedRaCode = filters.ra || null;
   const [mapMode, setMapMode] = useState<MapMode>(focusedPoint ? "points" : historyView?.mode ?? "heat");
   const [showSatelliteOccurrences, setShowSatelliteOccurrences] = useState(historyView?.showSatelliteOccurrences ?? false);
-  const source = useAnalyticsSource(persistent, filters, false, mapMode === "points");
+  const source = useAnalyticsSource(persistent, filters, false, mapMode === "points" || mapMode === "clusters");
   const { mapRecords: mapOccurrences, mapSummary, summary, officialGeometry, officialRegions } = source;
   const raInfo = selectedRaCode ? source.regionOptions.find((ra) => ra.codigo === selectedRaCode) : null;
   const focusedRaName = source.regionOptions.find(ra => ra.codigo === focusedPoint?.raCode)?.nomeDisplay ?? focusedPoint?.raCode;
