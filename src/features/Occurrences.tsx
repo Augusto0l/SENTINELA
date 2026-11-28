@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react"
 import Header from "@/components/Header"
 
 import Button from "@/components/ui/button"
+import ViewAction from "@/components/ui/view-action"
 import Link from "next/link"
 import SimulationWorkspace from "@/features/occurrences/SimulationWorkspace"
 
@@ -254,14 +255,12 @@ export default function Occurrences({ isolated = false }: { isolated?: boolean }
                 {data?.items.map((o) => (
                   <tr key={o.id}>
                     <td>
-                      <button
-                        type="button"
-                        className={styles.id}
+                      <ViewAction
                         aria-label={`Ver detalhes de ${o.id}`}
                         onClick={() => setSelected(o.id)}
                       >
                         {o.id}
-                      </button>
+                      </ViewAction>
                       <small>
                         {[o.anoRegistro, o.unidadeRegistro, o.numeroRegistro]
                           .filter(Boolean)

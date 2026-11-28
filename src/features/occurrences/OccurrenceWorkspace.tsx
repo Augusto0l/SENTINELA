@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useCallback, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import Button from "@/components/ui/button"
+import ViewAction from "@/components/ui/view-action"
 import Header from "@/components/Header"
 import NavigationIcon, { type NavigationIconName } from "@/components/NavigationIcon"
 import Dialog, { DialogClose, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -370,11 +371,11 @@ function Consultation({ area, active, summary, onRetry, cycle, summaryFailed, ma
                   <span className={styles.state} data-state={row.situacao}>{stateNames[row.situacao]}</span>
                   {row.pendencias !== null && <small>{formatCount(row.pendencias)} pendências</small>}
                 </td>
-                <td><div className={styles.rowActions}><button type="button" className={styles.detailButton} onClick={event => {
+                <td><div className={styles.rowActions}><ViewAction onClick={event => {
                   event.currentTarget.focus({ preventScroll: true })
                   setSelected(row)
                 }}
-                  aria-label={"Ver detalhes · " + (row.ordinal ? "registro " + row.ordinal : row.identificacao || row.id)}>Ver detalhes</button>
+                  aria-label={"Ver detalhes · " + (row.ordinal ? "registro " + row.ordinal : row.identificacao || row.id)} />
                   {manage && row.acoes?.editar && <button type="button" className={styles.detailButton}
                     onClick={() => setAction({ id: row.id, edit: true })}>{imported ? "Corrigir associação" : "Editar ocorrência"}</button>}
                   {manage && row.acoes?.inativar && <button type="button" className={styles.detailButton}

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import NavigationIcon, { type NavigationIconName } from "@/components/NavigationIcon"
 import Button from "@/components/ui/button"
 import Dialog, { DialogClose, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import ViewAction from "@/components/ui/view-action"
 import { manualCatalogResponse, manualEditFields, manualMeans, manualOccurrencesPath, manualOccurrenceSchema, manualQuantityMaximum,
   manualReceiptResponse, nowInDf, type ManualCatalog, type ManualEditDraft, type ManualEditFields } from "@/contracts/manual-occurrences"
 import { coordinateSchema } from "@/contracts/common"
@@ -401,7 +402,7 @@ export default function ManualCreate({ edit, mapLink = false }: { edit?: Edition
     <p>Identificador <strong>{id}</strong></p>
     <div className={styles.actions}>
       {mapLink && <Button asChild><Link href={`/mapa-criminal?ocorrencia=${id}`}>Ver no mapa</Link></Button>}
-      <Button asChild variant={mapLink ? "outline" : "default"}><Link href={`/ocorrencias?manual=${id}`}>Consultar registro</Link></Button>
+      <ViewAction href={`/ocorrencias?manual=${id}`}>Ver ocorrência</ViewAction>
       <Button variant="outline" onClick={() => {
         command.current = null
         setDraft(blank)

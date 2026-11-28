@@ -20,7 +20,6 @@
 .panel small { display: block; color: var(--color-text-muted); margin-top: 4px; }
 .panel ul { margin: 0; padding-left: 16px; }
 .local { min-width: 180px; max-width: 320px; overflow-wrap: anywhere; }
-.id { border: 0; background: transparent; color: var(--theme-60a5fa); text-decoration: underline; cursor: pointer; font: inherit; font-family: monospace; }
 .message { padding: 20px; margin: 0; }
 .pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px; border-top: 1px solid var(--theme-1e3a5f); font-size: 12px; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }

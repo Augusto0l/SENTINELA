@@ -460,7 +460,7 @@ try {
   assert(await register.isEnabled())
   await register.click()
   await page.getByRole("heading", { name: "Ocorrência registrada" }).waitFor()
-  const consult = page.getByRole("link", { name: "Consultar registro" })
+  const consult = page.getByRole("link", { name: "Ver ocorrência" })
   const createdId = new URL(await consult.getAttribute("href"), origin).searchParams.get("manual")
   assert.match(createdId, /^[a-f0-9-]{36}$/)
   await consult.click()

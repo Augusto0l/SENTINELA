@@ -2,6 +2,7 @@
 
 import { useId, type KeyboardEvent, type MouseEvent } from "react"
 import NavigationIcon from "@/components/NavigationIcon"
+import ViewAction from "@/components/ui/view-action"
 import files from "./ImportedFiles.module.css"
 
 
@@ -40,6 +41,7 @@ export default function ImportedFileActions({ name, onDetails, edit, remove, blo
         else event.currentTarget.focus({ preventScroll: true })
         run()
       }
+      if (icon === "eye") return <ViewAction key={label} aria-label={label + " de " + name} onClick={activate} />
       return <button type="button" key={label} className={files.fileAction} data-danger={icon === "trash"}
         aria-disabled={blocked || undefined} aria-label={label + " de " + name}
         aria-describedby={blocked ? blockDescription ?? reasonId + "-" + reasons.indexOf(run) : undefined}

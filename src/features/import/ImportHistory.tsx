@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/button";
+import ViewAction from "@/components/ui/view-action";
 import { generalDetail, generalHistory, generalImportPath, type generalAttempt } from "@/contracts/general-import";
 import { directHistory, type directHistoryItem } from "@/contracts/pcdf-direct";
 import type { z } from "zod";
@@ -239,8 +240,8 @@ export default function ImportHistory({ current, reload, inOccurrences = false, 
             edit={lot && onReview ? () => onReview(lot) : reason}
             remove={persistedLot && onPurgePreview ? () => onPurgePreview(persistedLot) : purgeReason}
             blockDescription={!onReview && managementNotice ? "import-management-blocked" : undefined} /></td>
-            : <td data-label="Detalhes"><button type="button" className={styles.textButton} onClick={() => setSelected(entry)}
-              aria-label={"Ver detalhes de " + entry.name}>Ver detalhes</button></td>}
+            : <td data-label="Detalhes"><ViewAction onClick={() => setSelected(entry)}
+              aria-label={"Ver detalhes de " + entry.name} /></td>}
         </tr>})}</tbody>
       </table>
     </div>}

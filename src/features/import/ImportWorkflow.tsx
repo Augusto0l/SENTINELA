@@ -12,6 +12,7 @@ import { directCsvLimit } from "@/contracts/pcdf-direct";
 import { IMPORT_FIELDS, IMPORT_LABELS, REQUIRED_IMPORT_FIELDS, type CsvDelimiter } from "@/data/importTypes";
 import GeneralRecords from "./GeneralRecords";
 import ImportHistory, { ImportEntryDetails, useImportHistory } from "./ImportHistory";
+import ViewAction from "@/components/ui/view-action";
 import { Metrics, formatBytes, formatCount, formatMonth } from "./ImportUi";
 import { PcdfPreviewRecords } from "./PcdfRecords";
 import PcdfV2Preview from "./PcdfV2Preview";
@@ -251,7 +252,7 @@ function Confirmation({ workflow: w, persistent, hosted, onHistory, writeBlocked
         { label: "Reconciliação", value: "Conferida" },
       ]} />
       <div className={styles.stageActions}>
-        <Button variant="ghost" onClick={() => setDetails(true)}>Ver detalhes</Button>
+        <ViewAction onClick={() => setDetails(true)} />
         <Button variant="outline" onClick={onHistory}>Consultar histórico</Button>
         <Button onClick={w.reset}>Nova importação</Button>
       </div>
