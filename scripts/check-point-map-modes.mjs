@@ -19,6 +19,8 @@ try {
     await context.route(/^https:\/\//, route => route.abort())
     assert.equal((await page.goto(new URL("/mapa-criminal", base).href, { waitUntil: "domcontentloaded", timeout: 180000 })).status(), 200)
     await page.getByTestId("crime-heatmap").waitFor()
+    assert.equal(await page.locator("#crime-map-title").textContent(), "Mapa Criminal")
+    assert(await page.getByRole("form", { name: "Filtros analíticos" }).isVisible())
     for (const theme of ["escuro", "claro"]) {
       const themeButton = page.getByRole("button", { name: `Ativar tema ${theme}`, exact: true })
       if (await themeButton.count()) await themeButton.click()
@@ -61,6 +63,7 @@ try {
             assert.equal(await layer.getByTestId("occurrence-marker").count(), count)
           }
           assert.equal(await page.getByText("Ocorrências agrupadas ou coincidentes", { exact: true }).count(), 0)
+          assert.equal(await page.getByText(/ocorrências únicas no recorte aplicado|pontos geograficamente elegíveis no recorte|pontos PCDF publicados no recorte|Explore a distribuição espacial das ocorrências/).count(), 0)
           assert(await page.getByTestId("point-symbol-count").isVisible())
         } else if (mode === "Satélite") await layer.locator("path[data-ra-code]").first().waitFor()
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))

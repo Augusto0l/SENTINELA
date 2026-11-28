@@ -89,24 +89,16 @@ export default function CrimeMap({ initialRaCode, initialFilters, persistent = f
     <div className={analyticsStyles.mapRoot} onScrollCapture={() => setHover(null)}>
       <Header title="Mapa Criminal" subtitle="Análise geográfica detalhada" />
 
-      <div className={analyticsStyles.mapFilters}>
+      <div className={analyticsStyles.mapFilters}
+        data-testid={!source.pending && !source.error ? "analytics-total" : undefined}
+        data-count={!source.pending && !source.error ? summary.total : undefined}>
         {mapMode === "points" && selectedPoint && <p role="status">{selectedPoint.underReview
           ? "Ocorrência selecionada · Em revisão" : "Ocorrência selecionada"}</p>}
         <AnalyticFilters filters={filters} onChange={next => { setHover(null); setFilters(next); }} regions={source.regionOptions} catalog={source.catalogOptions} />
         {source.pending && <p role="status">Consultando indicadores…</p>}
         {source.error && <p role="alert">{source.error} <button type="button" onClick={source.retry}>Tentar novamente</button></p>}
-        {!source.pending && !source.error && <>
-        {summary.total === 0 && mapOccurrences.length === 0 && !(mapMode === "points" && selectedPoint) && <p role="status" className={analyticsStyles.empty}>Nenhuma ocorrência no intervalo e nos filtros aplicados. Ajuste o período ou limpe os filtros.</p>}
-        <p data-testid="analytics-total" data-count={summary.total} className={analyticsStyles.mapTotal}>{raPoints === null
-          ? `${summary.total.toLocaleString("pt-BR")} ocorrências únicas no recorte aplicado`
-          : <>{summary.total.toLocaleString("pt-BR")} {summary.total === 1 ? "ocorrência única" : "ocorrências únicas"} com vínculo territorial validado na RA · <span data-testid="analytics-ra-points" data-count={raPoints}>{raPoints.toLocaleString("pt-BR")} {raPoints === 1 ? "ponto localizado" : "pontos localizados"} espacialmente na RA</span></>}</p>
-        {mapMode === "points" && !source.pointsPending && <p className={analyticsStyles.mapTotal} data-testid="analytics-eligible-points" data-count={source.eligiblePoints ?? undefined}>
-          {source.eligiblePoints === null ? "Total de pontos elegíveis indisponível" : `${source.eligiblePoints.toLocaleString("pt-BR")} pontos geograficamente elegíveis no recorte`}
-        </p>}
-        {mapMode === "points" && source.unverifiedPcdfPoints > 0 && <p className={analyticsStyles.mapTotal}>
-          {source.unverifiedPcdfPoints.toLocaleString("pt-BR")} pontos PCDF publicados no recorte com CRS de origem sem comprovação formal.
-        </p>}
-        </>}
+        {!source.pending && !source.error && summary.total === 0 && mapOccurrences.length === 0 &&
+          !(mapMode === "points" && selectedPoint) && <p role="status" className={analyticsStyles.empty}>Nenhuma ocorrência no intervalo e nos filtros aplicados. Ajuste o período ou limpe os filtros.</p>}
       </div>
       {/* Official cartography loads separately; it stays visible while indicators are pending. */}
       {!source.error && <>
@@ -150,16 +142,9 @@ export default function CrimeMap({ initialRaCode, initialFilters, persistent = f
 
       <section className={analyticsStyles.mapContent} aria-labelledby="crime-map-title">
           <div className={analyticsStyles.mapHeading}>
-            <div>
-              <h1 id="crime-map-title" style={{ fontSize: 20, fontWeight: 800, color: "var(--theme-f1f5f9)", margin: 0, letterSpacing: "-0.02em" }}>
-                {raInfo ? raInfo.nomeDisplay : "Mapa Criminal"}
-              </h1>
-              <p style={{ fontSize: 12, color: "var(--color-text-muted)", margin: "3px 0 0" }}>
-                {raInfo
-                  ? `Distribuição espacial das ocorrências em ${raInfo.nomeDisplay}`
-                  : "Explore a distribuição espacial das ocorrências e identifique padrões por região."}
-              </p>
-            </div>
+            <h1 id="crime-map-title" style={{ fontSize: 20, fontWeight: 800, color: "var(--theme-f1f5f9)", margin: 0, letterSpacing: "-0.02em" }}>
+              {raInfo ? raInfo.nomeDisplay : "Mapa Criminal"}
+            </h1>
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", maxWidth: "100%" }}>
               {(["heat", "points", "clusters", "satellite"] as MapMode[]).map((m) => (
                 <button key={m} onClick={() => { setHover(null); setMapMode(m); }} aria-pressed={mapMode === m} style={{
@@ -175,7 +160,9 @@ export default function CrimeMap({ initialRaCode, initialFilters, persistent = f
             </div>
           </div>
 
-          <div ref={viewport} className={analyticsStyles.mapViewport}>
+          <div ref={viewport} className={analyticsStyles.mapViewport}
+            data-testid={mapMode === "points" && !source.pending && !source.pointsPending ? "analytics-eligible-points" : undefined}
+            data-count={mapMode === "points" && !source.pending && !source.pointsPending ? source.eligiblePoints ?? undefined : undefined}>
             {persistent && !source.officialRegions ? <p role="status">{source.geometryError ? "Limites oficiais indisponíveis." : "Carregando limites oficiais…"}</p> : <MapaDF
               selectedRaCode={selectedRaCode}
               onSelectRa={handleSelectRa}
