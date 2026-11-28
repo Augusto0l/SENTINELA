@@ -34,7 +34,7 @@ export function GET(request: Request) {
     const queryTime = performance.now() - queryStart
     const bytes = encodeMapPoints(points)
     const etag = `W/"${createHash("sha256").update(bytes).digest("base64url")}"`
-    const headers = new Headers({ "Cache-Control": "private, no-store", Vary: "Cookie, Host, Accept-Encoding", ETag: etag,
+    const headers = new Headers({ "Cache-Control": "private, no-store", Vary: "Cookie, Host", ETag: etag,
       "Server-Timing": `points_db;dur=${queryTime.toFixed(1)}, points_encoding;dur=${(performance.now() - queryStart - queryTime).toFixed(1)}` })
     if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers })
     headers.set("Content-Type", MAP_POINTS_TYPE)
@@ -48,9 +48,7 @@ export function GET(request: Request) {
         controller.enqueue(chunk)
       },
     })
-    const gzip = request.headers.get("accept-encoding")?.split(",").some(item =>
-      /^gzip(?:;\s*q=(?:1(?:\.0+)?|0\.\d*[1-9]\d*))?$/i.test(item.trim()))
-    if (gzip) headers.set("Content-Encoding", "gzip")
-    return new Response(gzip ? stream.pipeThrough(new CompressionStream("gzip")) : stream, { headers })
+    // Next.js can strip Content-Encoding from streamed route responses.
+    return new Response(stream, { headers })
   })
 }
