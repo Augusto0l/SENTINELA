@@ -47,7 +47,7 @@ test("local staging detail accepts 34 exact strings including original whitespac
 
 test("the occurrence panel combines original nature, competence, cardinality and review filters", () => {
   const filters = { view: "painel-lista", naturezaOriginal: "FURTO", competencia: "2021-11",
-    quantidadeNaturezas: "multiplas", pendencias: "com", raId: uuid,
+    quantidadeNaturezas: "multiplas", pendencias: "com", raOriginal: "RA 07_PARANOÁ",
     dataInicial: "2021-11-01", dataFinal: "2021-11-30", pagina: "2", ordenar: "ra", direcao: "asc" }
   assert.deepEqual(parse(filters), { ...filters, pagina: 2 })
   for (const invalid of [{ competencia: "2021-13" }, { pendencias: "todas" }, { quantidadeNaturezas: "2" },

@@ -38,7 +38,7 @@ export const localOccurrencesQuery = z.discriminatedUnion("view", [
   z.strictObject({
     view: z.literal("painel-lista"), ...listQuery,
     ordenar: z.enum(["data", "identificacao", "ra"]).default("data"),
-    raId: z.uuid().optional(), naturezaOriginal: filter.optional(), competencia: directMonth.optional(),
+    raId: z.uuid().optional(), raOriginal: filter.optional(), naturezaOriginal: filter.optional(), competencia: directMonth.optional(),
     categoria: z.string().trim().min(1).max(160).optional(),
     quantidadeNaturezas: z.enum(["unica", "multiplas"]).optional(),
     pendencias: z.enum(["com", "sem"]).optional(),
@@ -69,6 +69,7 @@ export const localOccurrenceSummary = z.strictObject({
   rasConsolidadas: z.array(option), naturezasConsolidadas: z.array(option),
   categoriasConsolidadas: z.array(z.string()).optional(),
   naturezasOriginais: z.array(z.string()).optional(),
+  rasOriginais: z.array(z.string()).optional(),
   distribuicao: z.strictObject({ nenhuma: countSchema, unica: countSchema, multiplas: countSchema }).optional(),
 })
 export const localOccurrenceRow = z.strictObject({

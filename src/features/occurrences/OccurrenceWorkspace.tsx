@@ -304,7 +304,8 @@ function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, man
     event.preventDefault()
     const { ra, natureza, categoria, competencia, quantidade, pendencias, ...common } = draft
     const filters = { ...common, ...(!manual && (enhanced
-      ? { raId: ra, naturezaOriginal: natureza, categoria, competencia, quantidadeNaturezas: quantidade, pendencias }
+      ? { ...(ra.startsWith("pcdf:") ? { raOriginal: ra.slice(5) } : { raId: ra }),
+          naturezaOriginal: natureza, categoria, competencia, quantidadeNaturezas: quantidade, pendencias }
       : { raId: ra, naturezaId: natureza, categoria })) }
     const input = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ""))
     const result = localOccurrencesQuery.safeParse({ ...input, view: enhanced ? "painel-lista" : area,
@@ -350,6 +351,9 @@ function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, man
               <label>{fieldTitle("pin", "Região Administrativa")}<select value={draft.ra} onChange={event => change("ra", event.target.value)}>
                 <option value="">Todas as regiões</option>
                 {summary?.rasConsolidadas.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                {!!summary?.rasOriginais?.length && <optgroup label="RA informada pela PCDF">
+                  {summary.rasOriginais.map(name => <option key={name} value={"pcdf:" + name}>{name}</option>)}
+                </optgroup>}
               </select></label>
               <label>{fieldTitle("layers", "Natureza criminal")}<select value={draft.natureza} onChange={event => change("natureza", event.target.value)}>
                 <option value="">Todas as naturezas</option>
