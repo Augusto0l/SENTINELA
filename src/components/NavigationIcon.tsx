@@ -3,6 +3,7 @@ export type NavigationIconName =
   | "settings" | "logout" | "chevron" | "panel" | "menu" | "close" | "bell" | "sun" | "moon" | "shield"
   | "alert" | "calendar" | "hash" | "layers"
   | "pin" | "locate" | "search" | "trash" | "record-plus" | "eye" | "pencil" | "ellipsis"
+  | "folder" | "list" | "filter" | "refresh"
 
 const paths: Record<NavigationIconName, string> = {
   dashboard: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -28,6 +29,10 @@ const paths: Record<NavigationIconName, string> = {
   eye: "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
   pencil: "m14 5 5 5M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z",
   ellipsis: "M5 12h.01M12 12h.01M19 12h.01",
+  folder: "M3 7V5.5A1.5 1.5 0 0 1 4.5 4H9l3 3h7.5A1.5 1.5 0 0 1 21 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z",
+  list: "M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01",
+  filter: "M3 5h18l-7 8v5l-4 2v-7Z",
+  refresh: "M20 8a8 8 0 0 0-14-2L3 9m0-5v5h5m-4 7a8 8 0 0 0 14 2l3-3m0 5v-5h-5",
   "record-plus": "M12 21H5V3h9l4 4v5M14 3v5h4M8 11h5m-5 4h3m7 0v6m-3-3h6",
   bell: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4",
   sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5",

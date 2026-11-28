@@ -19,6 +19,8 @@ const listQuery = {
 }
 export const localOccurrencesQuery = z.discriminatedUnion("view", [
   z.strictObject({ view: z.literal("resumo") }),
+  z.strictObject({ view: z.literal("painel-resumo") }),
+  z.strictObject({ view: z.literal("proveniencia"), id: z.uuid() }),
   z.strictObject({ view: z.literal("detalhe"), area: z.enum(occurrenceAreas), id: z.uuid() }),
   z.strictObject({
     view: z.literal("importados"), ...listQuery,
@@ -34,6 +36,14 @@ export const localOccurrencesQuery = z.discriminatedUnion("view", [
     categoria: z.string().trim().min(1).max(160).optional(),
   }),
   z.strictObject({
+    view: z.literal("painel-lista"), ...listQuery,
+    ordenar: z.enum(["data", "identificacao", "ra"]).default("data"),
+    raId: z.uuid().optional(), naturezaOriginal: filter.optional(), competencia: directMonth.optional(),
+    categoria: z.string().trim().min(1).max(160).optional(),
+    quantidadeNaturezas: z.enum(["unica", "multiplas"]).optional(),
+    pendencias: z.enum(["com", "sem"]).optional(),
+  }),
+  z.strictObject({
     view: z.literal("manuais"), ...listQuery,
     ordenar: z.enum(["data", "identificacao", "ra"]).default("data"),
   }),
@@ -41,7 +51,7 @@ export const localOccurrencesQuery = z.discriminatedUnion("view", [
   .refine(query => !("dataInicial" in query) || !query.dataInicial || !query.dataFinal
   || query.dataInicial <= query.dataFinal, "Período inválido.")
 export type LocalOccurrencesQuery = z.infer<typeof localOccurrencesQuery>
-export type LocalOccurrencesListQuery = Extract<LocalOccurrencesQuery, { view: OccurrenceArea }>
+export type LocalOccurrencesListQuery = Extract<LocalOccurrencesQuery, { view: OccurrenceArea | "painel-lista" }>
 
 export function parseLocalOccurrencesQuery(search: URLSearchParams) {
   if (search.size !== new Set(search.keys()).size) throw Error("Parâmetro repetido.")
@@ -58,6 +68,8 @@ export const localOccurrenceSummary = z.strictObject({
   rasImportadas: z.array(z.string()), naturezasImportadas: z.array(z.string()),
   rasConsolidadas: z.array(option), naturezasConsolidadas: z.array(option),
   categoriasConsolidadas: z.array(z.string()).optional(),
+  naturezasOriginais: z.array(z.string()).optional(),
+  distribuicao: z.strictObject({ nenhuma: countSchema, unica: countSchema, multiplas: countSchema }).optional(),
 })
 export const localOccurrenceRow = z.strictObject({
   id: z.uuid(), origem_id: z.uuid().nullable(), identificacao: nullableText,
@@ -65,12 +77,17 @@ export const localOccurrenceRow = z.strictObject({
   ra: nullableText, local: nullableText, situacao: z.enum([...importedStates, "em_revisao"]), lote: z.uuid().nullable(),
   arquivo: nullableText, competencia: directMonth.nullable(), execucao: z.uuid().nullable(),
   ordinal: z.number().int().positive().nullable(), pendencias: countSchema.nullable(),
+  naturezasOriginais: z.array(z.string()).optional(),
   acoes: z.strictObject({ editar: z.boolean(), inativar: z.boolean(), consolidar: z.boolean().optional() }).optional(),
 })
 export const localOccurrenceList = z.strictObject({
   pagina: z.number().int().positive(), total: countSchema,
   itens: z.array(localOccurrenceRow).max(localOccurrencesPageSize),
 })
+export const occurrenceOrigins = z.array(z.strictObject({
+  id: z.uuid(), lote: z.uuid(), arquivo: z.string(), competencia: directMonth,
+  ordinal: z.number().int().positive(), natureza: nullableText,
+}))
 export const importedOccurrenceDetail = z.strictObject({
   origemId: z.uuid(), stagingId: z.uuid(), lote: z.uuid(), execucao: z.uuid(), arquivo: z.string(),
   competencia: directMonth, ordinal: z.number().int().positive(), situacao: z.enum(importedStates),
@@ -97,7 +114,7 @@ export const consolidatedOccurrenceDetail = z.strictObject({
     categoria: z.string().nullable().optional() })),
 })
 export const localOccurrenceResponse = successSchema(z.union([
-  localOccurrenceSummary, localOccurrenceList, importedOccurrenceDetail, consolidatedOccurrenceDetail,
+  localOccurrenceSummary, localOccurrenceList, importedOccurrenceDetail, consolidatedOccurrenceDetail, occurrenceOrigins,
 ]))
 
 export type LocalOccurrenceSummary = z.infer<typeof localOccurrenceSummary>

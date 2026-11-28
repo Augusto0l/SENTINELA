@@ -82,6 +82,7 @@ async function get(
   schema: z.ZodType,
   signal: AbortSignal,
   fetcher: typeof fetch,
+  timeout = 20000,
 ) {
   try {
     const response = await fetcher(url, {
@@ -89,7 +90,7 @@ async function get(
       credentials: "same-origin",
       cache: "no-store",
       headers: { Accept: "application/json" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
     })
     if (signal.aborted) throw new DOMException("Obsolete request", "AbortError")
     if (!response.ok) throw errorForStatus(response.status)
@@ -118,7 +119,8 @@ async function get(
 }
 export async function readLocalConsultation<T>(query: LocalOccurrencesQuery, schema: z.ZodType<T>, signal: AbortSignal) {
   const search = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))
-  const result = await get(localOccurrencesPath + "?" + search, successSchema(schema), signal, fetch) as { data: T }
+  const timeout = query.view === "painel-resumo" || query.view === "painel-lista" ? 30000 : undefined
+  const result = await get(localOccurrencesPath + "?" + search, successSchema(schema), signal, fetch, timeout) as { data: T }
   return result.data
 }
 export type ConsolidatedOccurrence = z.infer<typeof consolidatedOccurrenceDetail>

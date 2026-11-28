@@ -44,3 +44,16 @@ test("local staging detail accepts 34 exact strings including original whitespac
   assert.equal(importedOccurrenceDetail.parse(detail).campos.campo_1, "")
   assert.equal(importedOccurrenceDetail.safeParse({ ...detail, campos: { ...campos, outro: "" } }).success, false)
 })
+
+test("the occurrence panel combines original nature, competence, cardinality and review filters", () => {
+  const filters = { view: "painel-lista", naturezaOriginal: "FURTO", competencia: "2021-11",
+    quantidadeNaturezas: "multiplas", pendencias: "com", raId: uuid,
+    dataInicial: "2021-11-01", dataFinal: "2021-11-30", pagina: "2", ordenar: "ra", direcao: "asc" }
+  assert.deepEqual(parse(filters), { ...filters, pagina: 2 })
+  for (const invalid of [{ competencia: "2021-13" }, { pendencias: "todas" }, { quantidadeNaturezas: "2" },
+    { dataFinal: "2021-10-31" }, { ordenar: "competencia" }, { raId: "invalida" }]) {
+    assert.throws(() => parse({ ...filters, ...invalid }))
+  }
+  assert.deepEqual(parse({ view: "proveniencia", id: uuid }), { view: "proveniencia", id: uuid })
+  assert.throws(() => parse({ view: "proveniencia", id: uuid, pagina: "2" }))
+})

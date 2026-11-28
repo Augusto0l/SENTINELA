@@ -4,7 +4,7 @@ import { z } from "zod"
 import { type Principal, hasPermission } from "@/lib/auth/policy"
 import { canReadOperational, type OperationalPrincipal } from "@/lib/auth/operational-access"
 import {
-  localOccurrenceSummary, localOccurrenceList, importedOccurrenceDetail, consolidatedOccurrenceDetail,
+  localOccurrenceSummary, localOccurrenceList, importedOccurrenceDetail, consolidatedOccurrenceDetail, occurrenceOrigins,
   type LocalOccurrencesQuery,
 } from "@/contracts/local-occurrences"
 import { directHash } from "@/contracts/pcdf-direct"
@@ -85,7 +85,8 @@ export async function withLocalOccurrenceDatabase<T>(principal: Principal, readO
 }
 
 export async function queryLocalOccurrences(principal: OperationalPrincipal, query: LocalOccurrencesQuery) {
-  if ((query.view === "importados" || (query.view === "detalhe" && query.area === "importados"))
+  if ((query.view === "importados" || query.view === "proveniencia"
+    || (query.view === "painel-lista" && query.pendencias) || (query.view === "detalhe" && query.area === "importados"))
     && !hasPermission(principal.role, "importar")) throw new LocalOccurrenceForbidden()
   const synthetic = occurrenceManagementMode()
   const hosted = hostedOperationalMode()
@@ -95,9 +96,30 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
   if (query.view === "importados" && query.lote && !synthetic && !actor) throw new LocalOccurrenceForbidden()
   try {
     return await withOperationalDatabase(principal, true, async client => {
-      if (query.view === "resumo") {
+      if (query.view === "painel-resumo") {
+        const { rows: [panel] } = await client.query(`SELECT coalesce(has_function_privilege(
+          to_regprocedure('sentinela_ocorrencias_local.painel_resumo()'),'EXECUTE'),false) AS installed`)
+        if (panel.installed) {
+          const { rows: [row] } = await client.query(`SELECT sentinela_ocorrencias_local.painel_resumo()
+            || jsonb_build_object('competencias',coalesce((SELECT jsonb_agg(m->>'key' ORDER BY m->>'key' DESC)
+              FROM jsonb_array_elements(sentinela_pcdf_historico.coverage()) m
+              WHERE m->>'status' IN ('complete','partial')),'[]')) AS data`)
+          return localOccurrenceSummary.parse(row?.data)
+        }
+      }
+      if (query.view === "resumo" || query.view === "painel-resumo") {
         const { rows: [row] } = await client.query("SELECT sentinela_ocorrencias_local.resumo() AS data")
         return localOccurrenceSummary.parse(row?.data)
+      }
+      if (query.view === "proveniencia") {
+        const { rows: [row] } = await client.query("SELECT sentinela_ocorrencias_local.painel_proveniencia($1) AS data", [query.id])
+        return occurrenceOrigins.parse(row?.data)
+      }
+      if (query.view === "painel-lista") {
+        const { view, pagina, ordenar, direcao, ...filters } = query
+        const { rows: [row] } = await client.query("SELECT sentinela_ocorrencias_local.painel_lista($1,$2,$3,$4) AS data",
+          [{ ...filters, view }, pagina, ordenar, direcao])
+        return localOccurrenceList.parse(row?.data)
       }
       if (query.view === "detalhe") {
         const { rows: [row] } = query.area === "manuais"
@@ -129,7 +151,7 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
         }
       }
       return list
-    })
+    }, false, query.view === "painel-resumo" || query.view === "painel-lista" ? 22000 : 8000)
   } catch (error) {
     if (error instanceof LocalOccurrenceForbidden || (error && typeof error === "object" && "code" in error && error.code === "42501")) throw new LocalOccurrenceForbidden()
     throw new DatabaseUnavailable()

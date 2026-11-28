@@ -3278,6 +3278,38 @@
               "properties": {
                 "view": {
                   "type": "string",
+                  "const": "painel-resumo"
+                }
+              },
+              "required": [
+                "view"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "view": {
+                  "type": "string",
+                  "const": "proveniencia"
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "view",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "view": {
+                  "type": "string",
                   "const": "detalhe"
                 },
                 "area": {
@@ -3474,6 +3506,104 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 160
+                }
+              },
+              "required": [
+                "view"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "view": {
+                  "type": "string",
+                  "const": "painel-lista"
+                },
+                "identificacao": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 240
+                },
+                "dataInicial": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    {
+                      "pattern": "^(?:19\\d{2}|[2-9]\\d{3})-"
+                    }
+                  ],
+                  "description": "Data civil ISO, anos 1900–9999; limites inclusivos, sem conversão para timestamp."
+                },
+                "dataFinal": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    {
+                      "pattern": "^(?:19\\d{2}|[2-9]\\d{3})-"
+                    }
+                  ],
+                  "description": "Data civil ISO, anos 1900–9999; limites inclusivos, sem conversão para timestamp."
+                },
+                "pagina": {
+                  "default": 1,
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                },
+                "direcao": {
+                  "default": "desc",
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                },
+                "ordenar": {
+                  "default": "data",
+                  "type": "string",
+                  "enum": [
+                    "data",
+                    "identificacao",
+                    "ra"
+                  ]
+                },
+                "raId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "naturezaOriginal": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16384
+                },
+                "competencia": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                },
+                "categoria": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "quantidadeNaturezas": {
+                  "type": "string",
+                  "enum": [
+                    "unica",
+                    "multiplas"
+                  ]
+                },
+                "pendencias": {
+                  "type": "string",
+                  "enum": [
+                    "com",
+                    "sem"
+                  ]
                 }
               },
               "required": [
@@ -3692,6 +3822,38 @@
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "naturezasOriginais": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "distribuicao": {
+                              "type": "object",
+                              "properties": {
+                                "nenhuma": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "unica": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "multiplas": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "nenhuma",
+                                "unica",
+                                "multiplas"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -3866,6 +4028,12 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "naturezasOriginais": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   },
                                   "acoes": {
                                     "type": "object",
@@ -4222,6 +4390,51 @@
                             "naturezas"
                           ],
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "lote": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "arquivo": {
+                                "type": "string"
+                              },
+                              "competencia": {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                              },
+                              "ordinal": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "natureza": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "lote",
+                              "arquivo",
+                              "competencia",
+                              "ordinal",
+                              "natureza"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       ]
                     },
@@ -6225,6 +6438,12 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "naturezasOriginais": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   },
                                   "acoes": {
                                     "type": "object",

@@ -1,13 +1,12 @@
 "use client"
 
-import Link from "next/link"
 import { useCallback, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import Button from "@/components/ui/button"
 import ViewAction from "@/components/ui/view-action"
 import Header from "@/components/Header"
 import NavigationIcon, { type NavigationIconName } from "@/components/NavigationIcon"
 import Dialog, { DialogClose, DialogDescription, DialogTitle } from "@/components/ui/dialog"
-import { Fields, ImportDialog, Metrics, Pager, formatCount, formatMonth } from "@/features/import/ImportUi"
+import { Fields, ImportDialog, Pager, formatCount, formatMonth } from "@/features/import/ImportUi"
 import { fieldCategory, pcdfFieldGroups } from "@/features/import/PcdfRecords"
 import ReadError from "@/features/occurrences/ReadError"
 import useRead from "@/features/occurrences/use-read"
@@ -17,13 +16,20 @@ import { managedOccurrence } from "@/contracts/occurrence-management"
 import { manualMeans } from "@/contracts/manual-occurrences"
 import {
   type LocalOccurrenceRow, type LocalOccurrencesListQuery, type LocalOccurrenceSummary,
-  type OccurrenceArea, importedOccurrenceDetail,
-  importedStates, localOccurrenceList, localOccurrenceSummary, localOccurrencesQuery,
+  importedOccurrenceDetail, occurrenceOrigins, localOccurrenceList, localOccurrenceSummary, localOccurrencesQuery,
 } from "@/contracts/local-occurrences"
 import styles from "./OccurrenceWorkspace.module.css"
 import { AssociationHistory, ImportedFiles, OccurrenceAction } from "@/features/occurrences/OccurrenceManagement"
+import OccurrenceOverview from "./OccurrenceOverview"
 
-const areaLabels = { importados: "Registros importados", consolidadas: "Ocorrências consolidadas", manuais: "Cadastro manual" } as const
+const tabs = [
+  { id: "consolidadas", label: "Todas as ocorrências", icon: "list" },
+  { id: "pendencias", label: "Pendências", icon: "alert" },
+  { id: "manuais", label: "Cadastro manual", icon: "plus" },
+  { id: "arquivos", label: "Arquivos importados", icon: "folder" },
+] as const
+type WorkspaceTab = (typeof tabs)[number]["id"]
+const areaLabels = { consolidadas: "Todas as ocorrências", pendencias: "Pendências", manuais: "Cadastro manual" } as const
 const stateNames = {
   recebida: "Recebida", apta: "Apta", bloqueada: "Bloqueada", consolidada: "Consolidada", reenviada: "Reenviada",
   em_revisao: "Em revisão",
@@ -47,9 +53,8 @@ const importedFieldLabels: Record<string, string> = {
 }
 const importedFieldLabel = (name: string) => Object.prototype.hasOwnProperty.call(importedFieldLabels, name)
   ? `${importedFieldLabels[name]} (${name})` : name
-const empty = { identificacao: "", ra: "", natureza: "", categoria: "", competencia: "", situacao: "", dataInicial: "", dataFinal: "" }
+const empty = { identificacao: "", ra: "", natureza: "", categoria: "", competencia: "", quantidade: "", pendencias: "", dataInicial: "", dataFinal: "" }
 const civilDate = (value: string | null) => value ? value.split("-").reverse().join("/") : "—"
-const count = (value: number | null | undefined) => value == null ? "—" : formatCount(value)
 const sortDefault = { ordenar: "data", direcao: "desc" } as const
 
 function SummaryItem({ icon, label, children }: { icon: NavigationIconName; label: string; children: ReactNode }) {
@@ -60,7 +65,7 @@ function SummaryItem({ icon, label, children }: { icon: NavigationIconName; labe
   </div>
 }
 
-function ImportedDetail({ row, manage, onClose }: { row: LocalOccurrenceRow; manage: boolean; onClose: () => void }) {
+function ImportedDetail({ row, manage }: { row: { id: string; identificacao: string | null }; manage: boolean }) {
   const [retry, setRetry] = useState(0)
   const read = useCallback((signal: AbortSignal) =>
     readLocalConsultation({ view: "detalhe", area: "importados", id: row.id }, importedOccurrenceDetail, signal), [row.id])
@@ -69,35 +74,19 @@ function ImportedDetail({ row, manage, onClose }: { row: LocalOccurrenceRow; man
     ? readManagement({ view: "importados", id: row.id }, managedOccurrence, signal) : Promise.resolve(undefined), [manage, row.id])
   const history = useRead(row.id + ":" + retry, readHistory)
   const record = state.data
-  return <Dialog className={styles.associationDialog} onClose={onClose}>
-    <header className={styles.associationHeader}>
-      <span className={styles.associationIcon}><NavigationIcon name="records" size={28} /></span>
-      <div>
-        <DialogTitle className={styles.associationTitle}>Detalhes da associação importada</DialogTitle>
-        <DialogDescription className={styles.associationDescription}>
-          Dados da ocorrência recebida da PCDF em origem e staging.
-        </DialogDescription>
-      </div>
-      <DialogClose className={styles.associationClose} aria-label="Fechar detalhes">
-        <NavigationIcon name="close" />
-      </DialogClose>
-    </header>
-    <div className={styles.associationBody} aria-busy={state.loading}>
+  return <div aria-busy={state.loading}>
       {state.loading && <p role="status">Carregando detalhes…</p>}
       {state.error && <ReadError error={state.error} retry={() => setRetry(n => n + 1)} />}
       {record && <ImportedAssociation row={row} record={record} review={<>
         {history.data && <AssociationHistory data={history.data} />}
         {manage && history.error && <ReadError error={history.error} retry={() => setRetry(n => n + 1)} />}
       </>} />}
-    </div>
-  </Dialog>
+  </div>
 }
 
 function ImportedAssociation({ row, record, review }: {
-  row: LocalOccurrenceRow; record: ReturnType<typeof importedOccurrenceDetail.parse>; review: ReactNode;
+  row: { identificacao: string | null }; record: ReturnType<typeof importedOccurrenceDetail.parse>; review: ReactNode;
 }) {
-  const id = useId()
-  const [active, setActive] = useState(0)
   const [identification, dates, nature, location, coordinates, complementary, technical] = pcdfFieldGroups
   const fields = (names: readonly string[]) => names.filter(name => Object.prototype.hasOwnProperty.call(record.campos, name))
     .map(name => ({ label: importedFieldLabel(name), value: record.campos[name] }))
@@ -139,17 +128,6 @@ function ImportedAssociation({ row, record, review }: {
     { label: dates[0], content: <Fields items={fields(dates[1])} /> },
     { label: "Demais campos", content: <Fields items={otherFields} /> },
   ]
-  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = tabs.length - 1
-    const positions = new Map([["ArrowLeft", index === 0 ? last : index - 1],
-      ["ArrowRight", index === last ? 0 : index + 1], ["Home", 0], ["End", last]])
-    const next = positions.get(event.key)
-    if (next === undefined) return
-    event.preventDefault()
-    setActive(next)
-    event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus()
-  }
-
   return <>
     <dl className={styles.associationSummary} aria-label="Resumo da associação">
       <SummaryItem label="Identificação" icon="hash">
@@ -161,7 +139,24 @@ function ImportedAssociation({ row, record, review }: {
         <span className={styles.state} data-state={record.situacao}>{stateNames[record.situacao]}</span>
       </SummaryItem>
     </dl>
-    <div className={`${styles.switcher} ${styles.associationTabs}`} role="tablist" aria-label="Detalhes da associação">
+    <DetailTabs label="Detalhes da associação" tabs={tabs} />
+  </>
+}
+
+function DetailTabs({ label, tabs }: { label: string; tabs: { label: string; content: ReactNode }[] }) {
+  const id = useId()
+  const [active, setActive] = useState(0)
+  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = tabs.length - 1
+    const next = { ArrowLeft: index === 0 ? last : index - 1,
+      ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    setActive(next)
+    event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus()
+  }
+  return <>
+    <div className={`${styles.switcher} ${styles.associationTabs}`} role="tablist" aria-label={label}>
       {tabs.map(({ label }, index) => <button key={label} type="button" role="tab" id={`${id}-tab-${index}`}
         aria-selected={active === index} aria-controls={`${id}-panel-${index}`} tabIndex={active === index ? 0 : -1}
         onClick={() => setActive(index)} onKeyDown={event => moveTab(event, index)}>{label}</button>)}
@@ -173,9 +168,32 @@ function ImportedAssociation({ row, record, review }: {
   </>
 }
 
-export function ConsolidatedDetail({ id, area, onClose, mapPosition, fromMap = false }: {
+function Provenance({ id, identificacao, manage }: { id: string; identificacao: string | null; manage: boolean }) {
+  const [originId, setOriginId] = useState("")
+  const [retry, setRetry] = useState(0)
+  const read = useCallback((signal: AbortSignal) =>
+    readLocalConsultation({ view: "proveniencia", id }, occurrenceOrigins, signal), [id])
+  const { data, loading, error } = useRead(id + ":" + retry, read)
+  if (loading) return <p role="status">Carregando registros de origem…</p>
+  if (error) return <ReadError error={error} retry={() => setRetry(value => value + 1)} />
+  if (!data?.length) return <p>Nenhum registro de origem vinculado.</p>
+  const current = data.find(item => item.id === originId) ?? data[0]
+  return <>
+    <div className={styles.filterGrid}><label>Registro de origem
+      <select value={current.id} onChange={event => setOriginId(event.target.value)}>
+        {data.map(item => <option key={item.id} value={item.id}>
+          {item.arquivo} · Registro {formatCount(item.ordinal)}{item.natureza ? " · " + item.natureza : ""}
+        </option>)}
+      </select></label>
+    </div>
+    <ImportedDetail key={current.id} row={{ id: current.id, identificacao }} manage={manage} />
+  </>
+}
+
+export function ConsolidatedDetail({ id, area, onClose, mapPosition, fromMap = false, provenance }: {
   id: string; area: "consolidadas" | "manuais"; onClose: () => void;
   mapPosition?: OccurrenceMapPosition; fromMap?: boolean;
+  provenance?: { allowed: boolean; manage: boolean };
 }) {
   const [retry, setRetry] = useState(0)
   const [linkedPosition] = useState(() => fromMap ? occurrenceMapPosition(id) : undefined)
@@ -185,10 +203,7 @@ export function ConsolidatedDetail({ id, area, onClose, mapPosition, fromMap = f
   const state = useRead(id + ":" + retry, read)
   const record = state.data
   const unverifiedPcdf = fromMap && record?.fonte === "PCDF" && record.origem === "importacao" && record.localizacaoStatus !== "validada"
-  return <ImportDialog title={area === "manuais" ? "Detalhes do cadastro manual" : "Detalhes da ocorrência consolidada"} onClose={onClose}>
-    {state.loading && <p role="status">Carregando detalhes…</p>}
-    {state.error && <ReadError error={state.error} retry={() => setRetry(n => n + 1)} />}
-    {record && <>
+  const summary = record && <>
       <Fields items={[
         { label: "Identificação", value: record.identificacao ?? record.id }, { label: "Fonte", value: record.fonte },
         { label: "Data", value: civilDate(record.data) }, { label: "Horário", value: record.hora },
@@ -213,7 +228,8 @@ export function ConsolidatedDetail({ id, area, onClose, mapPosition, fromMap = f
           { label: "Referência", value: record.endereco.referencia },
         ]} />
       </section>}
-      <section className={styles.detailGroup}><h3>Naturezas vinculadas</h3>
+  </>
+  const natures = record && <section className={styles.detailGroup}><h3>Naturezas vinculadas</h3>
         {record.naturezas.length ? <ul>{record.naturezas.map((item, index) =>
           <li key={index}>{item.nome}
             {item.categoria !== undefined && (item.categoria ? ` · Categoria: ${item.categoria}`
@@ -222,7 +238,7 @@ export function ConsolidatedDetail({ id, area, onClose, mapPosition, fromMap = f
           </li>)}</ul>
           : <p>Nenhuma natureza vinculada.</p>}
       </section>
-      {record.dadosCrime && <section className={styles.detailGroup}><h3>Dados do crime</h3>
+  const crime = record?.dadosCrime && <section className={styles.detailGroup}><h3>Dados do crime</h3>
         <Fields items={[
           { label: "Descrição do fato", value: record.dadosCrime.descricao },
           { label: "Meio empregado", value: record.dadosCrime.meio && manualMeans[record.dadosCrime.meio] },
@@ -230,45 +246,70 @@ export function ConsolidatedDetail({ id, area, onClose, mapPosition, fromMap = f
           { label: "Quantidade de autores", value: record.dadosCrime.autores },
           { label: "Observações adicionais", value: record.dadosCrime.observacoes },
         ]} />
-      </section>}
-    </>}
+  </section>
+  const title = area === "manuais" ? "Detalhes do cadastro manual" : "Detalhes da ocorrência consolidada"
+  if (provenance) return <Dialog className={styles.associationDialog} onClose={onClose}>
+    <header className={styles.associationHeader}>
+      <span className={styles.associationIcon}><NavigationIcon name="records" size={28} /></span>
+      <div><DialogTitle className={styles.associationTitle}>{title}</DialogTitle>
+        <DialogDescription className={styles.associationDescription}>{record?.identificacao ?? "Dados da ocorrência"}</DialogDescription></div>
+      <DialogClose className={styles.associationClose} aria-label="Fechar detalhes"><NavigationIcon name="close" /></DialogClose>
+    </header>
+    <div className={styles.associationBody} aria-busy={state.loading}>
+      {state.loading && <p role="status">Carregando detalhes…</p>}
+      {state.error && <ReadError error={state.error} retry={() => setRetry(n => n + 1)} />}
+      {record && <DetailTabs label="Detalhes da ocorrência" tabs={[
+        { label: "Identificação e local", content: <>{summary}{crime}</> },
+        { label: "Naturezas", content: natures },
+        ...(provenance.allowed && record.origem === "importacao" ? [{ label: "Proveniência e pendências",
+          content: <Provenance id={id} identificacao={record.identificacao} manage={provenance.manage} /> }] : []),
+      ]} />}
+    </div>
+  </Dialog>
+  return <ImportDialog title={title} onClose={onClose}>
+    {state.loading && <p role="status">Carregando detalhes…</p>}
+    {state.error && <ReadError error={state.error} retry={() => setRetry(n => n + 1)} />}
+    {summary}{natures}{crime}
   </ImportDialog>
 }
 
-function Consultation({ area, active, summary, onRetry, cycle, summaryFailed, manualId, manage, onChanged }: {
-  area: OccurrenceArea; active: boolean; summary?: LocalOccurrenceSummary; onRetry: () => void; cycle: number; summaryFailed: boolean;
-  manualId?: string; manage: boolean; onChanged: () => void
+function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, manualId, manage, onChanged }: {
+  tab: Exclude<WorkspaceTab, "arquivos">; active: boolean; summary?: LocalOccurrenceSummary; onRetry: () => void
+  cycle: number; summaryFailed: boolean; manualId?: string; manage: boolean; onChanged: () => void
 }) {
-  const imported = area === "importados"
-  const manual = area === "manuais"
+  const pending = tab === "pendencias"
+  const manual = tab === "manuais"
+  const area = manual ? "manuais" : "consolidadas"
+  const enhanced = !manual && summary?.distribuicao !== undefined
   const [draft, setDraft] = useState(manual && manualId ? { ...empty, identificacao: manualId } : empty)
   const [validation, setValidation] = useState("")
-  const [query, setQuery] = useState<LocalOccurrencesListQuery>(() => ({
-    view: area, pagina: 1, ...sortDefault, ...(manual && manualId && { identificacao: manualId }),
-  }))
+  const [draftAdvanced, setDraftAdvanced] = useState(false)
+  const [query, setQuery] = useState<Exclude<LocalOccurrencesListQuery, { view: "importados" }>>({ view: area, pagina: 1, ...sortDefault,
+    ...(manual && manualId && { identificacao: manualId }) })
   const [selected, setSelected] = useState<LocalOccurrenceRow>()
   const [action, setAction] = useState<{ id: string; edit: boolean; publish?: boolean }>()
   const [openId, setOpenId] = useState(manual ? manualId : undefined)
-  const allowed = !imported || summary?.canImport === true
-  const key = JSON.stringify(query)
+  const editable = !!summary && (!pending || (summary.canImport && enhanced))
+  const enabled = editable && active
   const read = useCallback((signal: AbortSignal) => {
-    return readLocalConsultation(query, localOccurrenceList, signal)
-  }, [query])
-  const enabled = !!summary && allowed && (!manual || active)
-  const load = useCallback((signal: AbortSignal) => enabled ? read(signal) : Promise.resolve(undefined), [enabled, read])
-  const { loading, data, error } = useRead(key + ":" + enabled, load, cycle)
-  const editable = !!summary && allowed
+    if (!enabled) return Promise.resolve(undefined)
+    return readLocalConsultation(enhanced
+      ? { ...query, view: "painel-lista", ...(pending && { pendencias: "com" }) }
+      : query, localOccurrenceList, signal)
+  }, [enabled, enhanced, pending, query])
+  const { loading, data, error } = useRead(JSON.stringify(query) + ":" + enabled, read, cycle)
 
   const change = (field: keyof typeof empty, value: string) => setDraft(current => ({ ...current, [field]: value }))
   function apply(event: FormEvent) {
     event.preventDefault()
-    const { ra, natureza, categoria, competencia, situacao, ...common } = draft
-    const filters = {
-      ...common, ...(imported ? { ra, natureza, competencia, situacao } : manual ? {} : { raId: ra, naturezaId: natureza, categoria }),
-    }
+    const { ra, natureza, categoria, competencia, quantidade, pendencias, ...common } = draft
+    const filters = { ...common, ...(!manual && (enhanced
+      ? { raId: ra, naturezaOriginal: natureza, categoria, competencia, quantidadeNaturezas: quantidade, pendencias }
+      : { raId: ra, naturezaId: natureza, categoria })) }
     const input = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ""))
-    const result = localOccurrencesQuery.safeParse({ ...input, view: area, pagina: 1, ordenar: query.ordenar, direcao: query.direcao })
-    if (!result.success || result.data.view === "resumo" || result.data.view === "detalhe")
+    const result = localOccurrencesQuery.safeParse({ ...input, view: enhanced ? "painel-lista" : area,
+      pagina: 1, ordenar: query.ordenar, direcao: query.direcao })
+    if (!result.success || !("pagina" in result.data) || result.data.view === "importados")
       return setValidation("Revise a identificação e o intervalo de datas.")
     setValidation("")
     setQuery(result.data)
@@ -282,104 +323,124 @@ function Consultation({ area, active, summary, onRetry, cycle, summaryFailed, ma
     setQuery(current => ({ ...current, pagina: 1, ordenar: field,
       direcao: current.ordenar === field && current.direcao === "asc" ? "desc" : "asc" }))
   }
-  const ariaSort = (field: string) => query.ordenar === field
-    ? (query.direcao === "asc" ? "ascending" : "descending") : undefined
-  const options = {
-    ra: imported ? (summary?.rasImportadas ?? []).map(label => ({ id: label, label })) : (summary?.rasConsolidadas ?? []),
-    natureza: imported ? (summary?.naturezasImportadas ?? []).map(label => ({ id: label, label })) : (summary?.naturezasConsolidadas ?? []),
-  }
-  const hasFilters = Object.keys(query).some(key => !["view", "pagina", "ordenar", "direcao"].includes(key))
-  return <section id={"consulta-" + area} aria-labelledby={"consulta-title-" + area} hidden={!active} className={styles.tabPanel}>
-    {summary && !allowed ? <div className={styles.panel} role="status">
-      <h2 id={"consulta-title-" + area}>{areaLabels[area]}</h2>
-      <p>A consulta ao staging está disponível para Administrador e Operador.</p>
+  const ariaSort = (field: string) => query.ordenar === field ? (query.direcao === "asc" ? "ascending" : "descending") : undefined
+  const natures = summary?.naturezasOriginais?.map(label => ({ id: label, label })) ?? summary?.naturezasConsolidadas ?? []
+  const categories = summary?.categoriasConsolidadas ?? []
+  const label = areaLabels[tab]
+  const labelId = "consulta-title-" + tab
+  const fieldTitle = (icon: NavigationIconName, text: string) => <span className={styles.fieldTitle}>
+    <NavigationIcon name={icon} size={18} />{text}
+  </span>
+  return <section id={"consulta-" + tab} aria-labelledby={labelId} hidden={!active} className={styles.tabPanel}>
+    {summary && pending && !editable ? <div className={styles.panel} role="status">
+      <h2 id={labelId}>{label}</h2>
+      <p>{summary.canImport ? "Consulta de pendências indisponível." : "A consulta de pendências está disponível para Administrador e Operador."}</p>
     </div> : <>
-      <form className={styles.panel} onSubmit={apply}>
-        <h2>Filtros da consulta</h2>
+      <form className={`${styles.panel} ${styles.filtersPanel}`} onSubmit={apply}>
+        <h2><NavigationIcon name="filter" size={25} />Filtros da consulta</h2>
         <fieldset disabled={!editable} className={styles.filterSet}>
           <div className={styles.filterGrid}>
-            <label>Buscar por identificação<input type="search" maxLength={240} placeholder="Número, unidade ou ID"
-              value={draft.identificacao} onChange={event => change("identificacao", event.target.value)} /></label>
-            {!manual && <><label>Região Administrativa<select value={draft.ra} onChange={event => change("ra", event.target.value)}>
-              <option value="">Todas as regiões</option>
-              {options.ra.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select></label>
-            <label>Natureza criminal<select value={draft.natureza} onChange={event => change("natureza", event.target.value)}>
-              <option value="">Todas as naturezas</option>
-              {options.natureza.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select></label>
-            {!imported && summary?.categoriasConsolidadas && <label>Categoria agrupada<select value={draft.categoria}
+            <label>{fieldTitle("search", "Buscar por identificação")}
+              <span className={styles.searchField}><NavigationIcon name="search" size={20} />
+                <input type="search" maxLength={240} placeholder="Número, unidade ou ID"
+                  value={draft.identificacao} onChange={event => change("identificacao", event.target.value)} />
+              </span>
+            </label>
+            {!manual && <>
+              <label>{fieldTitle("pin", "Região Administrativa")}<select value={draft.ra} onChange={event => change("ra", event.target.value)}>
+                <option value="">Todas as regiões</option>
+                {summary?.rasConsolidadas.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select></label>
+              <label>{fieldTitle("layers", "Natureza criminal")}<select value={draft.natureza} onChange={event => change("natureza", event.target.value)}>
+                <option value="">Todas as naturezas</option>
+                {natures.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select></label>
+              <label>{fieldTitle("calendar", "Competência")}<select disabled={!enhanced} value={draft.competencia}
+                onChange={event => change("competencia", event.target.value)}>
+                <option value="">Todas as competências</option>
+                {summary?.competencias?.map(month => <option key={month} value={month}>{formatMonth(month)}</option>)}
+              </select></label>
+            </>}
+          </div>
+          <div className={styles.filterSecond}>
+            {!manual && <div className={`${styles.filterGrid} ${styles.extraFilters}`}>
+              <label>{fieldTitle("layers", "Quantidade de naturezas")}<select disabled={!enhanced} value={draft.quantidade}
+                onChange={event => change("quantidade", event.target.value)}>
+                <option value="">Todas</option><option value="unica">Natureza única</option>
+                <option value="multiplas">Múltiplas naturezas</option>
+              </select></label>
+              <label>{fieldTitle("shield", "Situação da ocorrência")}<select disabled={!enhanced || !summary?.canImport || pending}
+                value={pending ? "com" : draft.pendencias} onChange={event => change("pendencias", event.target.value)}>
+                <option value="">Todas as situações</option><option value="com">Com pendências</option>
+                <option value="sem">Sem pendências</option>
+              </select></label>
+            </div>}
+            <div className={styles.filterButtons}>
+              <Button type="submit" size="sm"><NavigationIcon name="search" size={20} />Aplicar filtros</Button>
+              <Button size="sm" variant="outline" onClick={clear}><NavigationIcon name="refresh" size={20} />Limpar filtros</Button>
+              <button className={styles.advancedToggle} type="button" aria-expanded={draftAdvanced}
+                aria-controls={labelId + "-filtros"} onClick={() => setDraftAdvanced(value => !value)}>
+                Filtros avançados <NavigationIcon name="chevron" size={17} />
+              </button>
+            </div>
+          </div>
+          <div id={labelId + "-filtros"} className={`${styles.filterGrid} ${styles.advancedFields}`} hidden={!draftAdvanced}>
+            <label>Data inicial<input type="date" value={draft.dataInicial} onChange={event => change("dataInicial", event.target.value)} /></label>
+            <label>Data final<input type="date" value={draft.dataFinal} onChange={event => change("dataFinal", event.target.value)} /></label>
+            {!manual && categories.length > 0 && <label>Categoria agrupada<select value={draft.categoria}
               onChange={event => change("categoria", event.target.value)}>
               <option value="">Todas as categorias</option>
-              {summary.categoriasConsolidadas.map(name => <option key={name} value={name}>{name}</option>)}
-            </select></label>}</>}
-            {imported && <label>Competência<select value={draft.competencia} onChange={event => change("competencia", event.target.value)}>
-              <option value="">Todas as competências</option>
-              {summary?.competencias?.map(month => <option key={month} value={month}>{formatMonth(month)}</option>)}
+              {categories.map(name => <option key={name} value={name}>{name}</option>)}
             </select></label>}
           </div>
-          <details className={styles.advanced}>
-            <summary>Filtros avançados</summary>
-            <div className={styles.filterGrid}>
-              <label>Data inicial<input type="date" value={draft.dataInicial} onChange={event => change("dataInicial", event.target.value)} /></label>
-              <label>Data final<input type="date" value={draft.dataFinal} onChange={event => change("dataFinal", event.target.value)} /></label>
-              {imported && <label>Situação do registro<select value={draft.situacao} onChange={event => change("situacao", event.target.value)}>
-                <option value="">Todas as situações</option>
-                {importedStates.map(state => <option key={state} value={state}>{stateNames[state]}</option>)}
-              </select></label>}
-            </div>
-          </details>
           {validation && <p className={styles.validation} role="alert">{validation}</p>}
-          <div className={styles.actions}>
-            <Button type="submit" size="sm">Aplicar filtros</Button>
-            <Button size="sm" variant="outline" onClick={clear}>Limpar filtros</Button>
-          </div>
         </fieldset>
       </form>
 
-      <section className={styles.panel} aria-labelledby={"consulta-title-" + area} aria-busy={editable && loading}>
+      <section className={`${styles.panel} ${styles.resultsPanel}`} aria-labelledby={labelId} aria-busy={editable && loading}>
         <div className={styles.panelHeading}>
-          <div><h2 id={"consulta-title-" + area}>{areaLabels[area]}</h2>
-            <p>{imported ? "Associações recebidas da PCDF em origem e staging, sujeitas a revisão e homologação."
-              : manual ? "Ocorrências de cadastro manual em revisão." : "Ocorrências ativas com consolidação registrada no PostgreSQL."}</p>
+          <div className={styles.resultTitle}><NavigationIcon name={pending ? "alert" : "records"} size={30} />
+            <div><h2 id={labelId}>{label}</h2>
+              <p>{pending ? "Ocorrências com pendências funcionais em revisão."
+                : manual ? "Ocorrências de cadastro manual em revisão." : "Ocorrências únicas consolidadas, com ou sem pendências."}</p></div>
           </div>
-          {data && <span className={styles.total} aria-live="polite">{formatCount(data.total)} {imported
-            ? (data.total === 1 ? "associação" : "associações") : (data.total === 1 ? "ocorrência" : "ocorrências")}</span>}
+          {data && <span className={styles.total} aria-live="polite"><strong>{formatCount(data.total)}</strong> {data.total === 1 ? "ocorrência" : "ocorrências"}</span>}
         </div>
         {editable && loading && <p className={styles.empty} role="status">Carregando registros…</p>}
         {error && !summaryFailed && <ReadError error={error} retry={onRetry} />}
         {data?.itens.length ? <>
-          <div className={styles.tableScroll} role="region" aria-label={"Tabela · " + areaLabels[area]} tabIndex={0}>
+          <div className={`${styles.tableScroll} ${styles.resultsTable}`} role="region" aria-label={"Tabela · " + label} tabIndex={0}>
             <table>
               <thead><tr>
                 <th scope="col" aria-sort={ariaSort("identificacao")}><button type="button" onClick={() => sort("identificacao")}>Identificação</button></th>
-                <th className={styles.desktopColumn} scope="col" aria-sort={ariaSort("data")}><button type="button" onClick={() => sort("data")}>Data e hora</button></th>
+                <th scope="col" aria-sort={ariaSort("data")}><button type="button" onClick={() => sort("data")}>Data e hora</button></th>
                 <th scope="col">Natureza</th>
-                <th className={styles.desktopColumn} scope="col" aria-sort={ariaSort("ra")}><button type="button" onClick={() => sort("ra")}>RA e local</button></th>
-                {imported && <th className={styles.desktopColumn} scope="col">Competência</th>}
-                <th className={styles.desktopColumn} scope="col">Situação</th>
+                <th scope="col" aria-sort={ariaSort("ra")}><button type="button" onClick={() => sort("ra")}>RA e local</button></th>
+                {!manual && <th scope="col">Competência</th>}
+                <th scope="col">Situação</th>
                 <th scope="col">Ações</th>
               </tr></thead>
               <tbody>{data.itens.map(row => <tr key={row.id}>
                 <th scope="row">{row.identificacao || (row.ordinal ? "Registro " + formatCount(row.ordinal) : row.id)}
                   {row.ordinal && row.identificacao && <small>Registro {formatCount(row.ordinal)}</small>}</th>
-                <td className={styles.desktopColumn}>{civilDate(row.data)}{row.hora && <small>{row.hora}</small>}</td>
-                <td>{row.natureza ?? "—"}{row.padronizada && row.padronizada !== row.natureza && <small>{row.padronizada}</small>}</td>
-                <td className={styles.desktopColumn}>{row.ra ?? "—"}{row.local && <small>{row.local}</small>}</td>
-                {imported && <td className={styles.desktopColumn}>{row.competencia ? formatMonth(row.competencia) : "—"}</td>}
-                <td className={styles.desktopColumn}>
-                  <span className={styles.state} data-state={row.situacao}>{stateNames[row.situacao]}</span>
-                  {row.pendencias !== null && <small>{formatCount(row.pendencias)} pendências</small>}
+                <td>{civilDate(row.data)}{row.hora && <small>{row.hora}</small>}</td>
+                <td>{row.naturezasOriginais && row.naturezasOriginais.length > 1
+                  ? <ul className={styles.natures}>{row.naturezasOriginais.map(name => <li key={name}>{name}</li>)}</ul>
+                  : row.naturezasOriginais?.[0] ?? row.natureza ?? "—"}
+                  {row.padronizada && row.padronizada !== row.natureza && <small>{row.padronizada}</small>}</td>
+                <td>{row.ra ?? "—"}{row.local && <small>{row.local}</small>}</td>
+                {!manual && <td>{row.competencia ? formatMonth(row.competencia) : "—"}</td>}
+                <td><span className={styles.state} data-state={row.situacao}>{stateNames[row.situacao]}</span>
+                  {row.pendencias !== null && <small>{formatCount(row.pendencias)} {row.pendencias === 1 ? "pendência" : "pendências"}</small>}
                 </td>
                 <td><div className={styles.rowActions}><ViewAction onClick={event => {
                   event.currentTarget.focus({ preventScroll: true })
                   setSelected(row)
-                }}
-                  aria-label={"Ver detalhes · " + (row.ordinal ? "registro " + row.ordinal : row.identificacao || row.id)} />
+                }} aria-label={"Ver detalhes · " + (row.identificacao || (row.ordinal ? "registro " + row.ordinal : row.id))} />
                   {manage && row.acoes?.editar && <button type="button" className={styles.detailButton}
-                    onClick={() => setAction({ id: row.id, edit: true })}>{imported ? "Corrigir associação" : "Editar ocorrência"}</button>}
+                    onClick={() => setAction({ id: row.id, edit: true })}>Editar ocorrência</button>}
                   {manage && row.acoes?.inativar && <button type="button" className={styles.detailButton}
-                    onClick={() => setAction({ id: row.id, edit: false })}>{imported ? "Inativar associação" : "Inativar ocorrência"}</button>}
+                    onClick={() => setAction({ id: row.id, edit: false })}>Inativar ocorrência</button>}
                   {manage && row.acoes?.consolidar && <button type="button" className={styles.detailButton}
                     onClick={() => setAction({ id: row.id, edit: false, publish: true })}>Validar e publicar</button>}
                 </div></td>
@@ -387,15 +448,13 @@ function Consultation({ area, active, summary, onRetry, cycle, summaryFailed, ma
             </table>
           </div>
           <Pager page={data.pagina} total={data.total} onChange={pagina => setQuery(current => ({ ...current, pagina }))}
-            label={"Paginação · " + areaLabels[area]} />
-        </> : data && <p className={styles.empty}>{hasFilters ? "Nenhum registro corresponde aos filtros."
-          : imported ? "Nenhuma associação PCDF recebida neste ambiente." : manual ? "Nenhuma ocorrência cadastrada manualmente."
-            : "Nenhuma ocorrência consolidada neste ambiente. As associações em staging estão na aba Registros importados."}</p>}
+            label={"Paginação · " + label} />
+        </> : data && <p className={styles.empty}>Nenhuma ocorrência corresponde à consulta.</p>}
       </section>
     </>}
-    {selected && active && (imported
-      ? <ImportedDetail key={selected.id} row={selected} manage={manage && !!selected.acoes} onClose={() => setSelected(undefined)} />
-      : <ConsolidatedDetail key={selected.id} id={selected.id} area={area} onClose={() => setSelected(undefined)} />)}
+    {selected && active && <ConsolidatedDetail key={selected.id} id={selected.id} area={area}
+      provenance={manual ? undefined : { allowed: enhanced && !!summary?.canImport, manage }}
+      onClose={() => setSelected(undefined)} />}
     {manual && active && openId && <ConsolidatedDetail id={openId} area="manuais" onClose={() => setOpenId(undefined)} />}
     {active && manage && action && <OccurrenceAction area={area} {...action} onClose={() => setAction(undefined)}
       onSaved={() => { setAction(undefined); onChanged() }} />}
@@ -406,56 +465,33 @@ export default function OccurrenceWorkspace({ canReadStaging, manualId, fileId, 
   canReadStaging: boolean; manualId?: string; fileId?: string; management: boolean; admin: boolean; canManageManual: boolean
   manualOperational?: boolean; consolidatedId?: string
 }) {
-  const [area, setArea] = useState<OccurrenceArea | "arquivos">(consolidatedId ? "consolidadas"
-    : fileId && canReadStaging ? "arquivos" : manualId ? "manuais" : canReadStaging ? "importados" : "consolidadas")
+  const [area, setArea] = useState<WorkspaceTab>(consolidatedId ? "consolidadas"
+    : fileId && canReadStaging ? "arquivos" : manualId ? "manuais" : "consolidadas")
   const [dismissedId, setDismissedId] = useState<string>()
   const [cycle, setCycle] = useState(0)
   const [saved, setSaved] = useState(false)
   const loadSummary = useCallback((signal: AbortSignal) =>
-    readLocalConsultation({ view: "resumo" }, localOccurrenceSummary, signal), [])
+    readLocalConsultation({ view: "painel-resumo" }, localOccurrenceSummary, signal), [])
   const summary = useRead("resumo", loadSummary, cycle)
-  const busy = summary.loading
-  const connected = !!summary.data && !summary.error
   const retry = () => setCycle(attempt => attempt + 1)
   const onChanged = () => { setSaved(true); retry() }
   return <div className={styles.screen}>
     <Header title="Ocorrências" dataMode="occurrence-read" />
     <div className={styles.content}>
-      <header className={styles.hero}>
-        <div className={styles.heroLead}><span className={styles.heroIcon}><NavigationIcon name="records" size={25} /></span>
-          <div><h1>Ocorrências</h1><p>{management ? "Ambiente sintético de qualificação."
-            : "Consulte os registros recebidos da PCDF e as ocorrências consolidadas no ambiente local."}</p>
-            {!management && admin && <p>A gestão de arquivos segue as autorizações do PostgreSQL.</p>}
-          </div>
-        </div>
-        <div className={styles.heroActions}>
-          <span className={styles.connection} role="status" data-connected={connected}>
-            <span aria-hidden="true" />
-            {busy ? "Verificando PostgreSQL" : connected ? "PostgreSQL conectado" : summary.error?.status === 403
-              ? "Acesso restrito" : summary.error?.status === 401 ? "Sessão necessária" : "Leitura indisponível"}
-          </span>
-          {canReadStaging && <Button asChild variant="outline" size="sm"><Link href="/importar">Abrir importação</Link></Button>}
-        </div>
-      </header>
-
-      <Metrics items={[
-        { label: management ? "Associações PCDF ativas em staging" : "Associações recebidas", value: count(summary.data?.recebidas) },
-        { label: "Ocorrências consolidadas", value: count(summary.data?.consolidadas) },
-        { label: "Pendências registradas", value: count(summary.data?.pendencias) },
-        { label: "Competências importadas", value: count(summary.data?.competencias?.length) },
-      ]} />
+      <h1 className="sr-only">Ocorrências</h1>
+      <OccurrenceOverview summary={summary.data} />
       {saved && <p role="status">Alteração registrada com auditoria.</p>}
       {summary.error && <div className={styles.panel}><ReadError error={summary.error} retry={retry} /></div>}
-      <nav className={styles.switcher} aria-label="Modo de consulta">
-        {(Object.keys(areaLabels) as OccurrenceArea[]).map(item => <button key={item} type="button"
-          aria-controls={"consulta-" + item} aria-pressed={area === item} onClick={() => { setArea(item); setSaved(false) }}>{areaLabels[item]}</button>)}
-        <button type="button" aria-controls="consulta-arquivos" aria-pressed={area === "arquivos"}
-          onClick={() => { setArea("arquivos"); setSaved(false) }}>Arquivos importados</button>
+      <nav className={styles.workspaceTabs} aria-label="Modo de consulta">
+        {tabs.map(({ id, label, icon }) => <button key={id} type="button"
+          aria-controls={"consulta-" + id} aria-pressed={area === id} onClick={() => { setArea(id); setSaved(false) }}>
+          <NavigationIcon name={icon} size={22} />{label}
+        </button>)}
       </nav>
-      {(Object.keys(areaLabels) as OccurrenceArea[]).map(item => <Consultation key={item} area={item} active={area === item}
+      {(["consolidadas", "pendencias", "manuais"] as const).map(tab => <Consultation key={tab} tab={tab} active={area === tab}
         summary={summary.data} onRetry={retry} cycle={cycle} summaryFailed={!!summary.error} manualId={manualId}
-        manage={(management && (item === "manuais" ? canManageManual : admin))
-          || (manualOperational && item !== "importados" && (item === "manuais" ? canManageManual : admin))} onChanged={onChanged} />)}
+        manage={tab === "manuais" ? (management || manualOperational) && canManageManual : (management || manualOperational) && admin}
+        onChanged={onChanged} />)}
       <ImportedFiles active={area === "arquivos"} canRead={canReadStaging} admin={admin}
         cycle={cycle} onChanged={onChanged} onRetry={retry} fileId={fileId} />
     </div>
