@@ -9,6 +9,7 @@ import {
 import { contractModels } from "@/contracts/examples"
 import { persistentIdSchema } from "@/contracts/persistent-occurrences"
 import { localOccurrenceList, localOccurrenceResponse, localOccurrencesPath, localOccurrencesQuery } from "@/contracts/local-occurrences"
+import { occurrenceLifecyclePath, occurrenceLifecycleRead, occurrenceLifecycleRecord, occurrenceLifecycleWrite, trashPage } from "@/contracts/occurrence-lifecycle"
 import { manualCatalogResponse, manualCatalogSearchSchema, manualOccurrenceSchema, manualOccurrencesPath, manualReceiptResponse } from "@/contracts/manual-occurrences"
 import { importedReviewDraft, importManagementAvailability, lotPurgeAssessment, lotPurgeHistory, managedLotDetail, managedLots, managedOccurrence, managementPath, managementRead, managementReceipt, managementWrite, purgeAuthorizationReceipt } from "@/contracts/occurrence-management"
 import { natureCatalogQuerySchema } from "@/contracts/persistent-catalogs"
@@ -345,6 +346,30 @@ export function buildOpenApi() {
           requestBody: { required: true, content: { "application/json": { schema: jsonSchema(managementWrite) } } },
           responses: { "200": { description: "Operação confirmada pelo PostgreSQL.",
             content: { "application/json": { schema: jsonSchema(successSchema(z.union([managementReceipt, purgeAuthorizationReceipt]))) } } },
+            ...errorRefs(["BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "VALIDATION_ERROR",
+              "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "SERVICE_UNAVAILABLE"]) },
+        },
+      },
+      [occurrenceLifecyclePath]: {
+        get: {
+          operationId: "readOccurrenceLifecycle",
+          summary: "Consultar uma ocorrência para gestão ou a página da Lixeira",
+          security: [{ supabaseSession: [] }],
+          "x-implementation-status": "implemented-local-development",
+          "x-query-schema": jsonSchema(occurrenceLifecycleRead),
+          parameters: [{ name: "view", in: "query", required: true, schema: { enum: ["registro", "lixeira"] } }],
+          responses: { "200": { description: "Consulta autorizada ao Administrador.",
+            content: { "application/json": { schema: jsonSchema(successSchema(z.union([occurrenceLifecycleRecord, trashPage]))) } } },
+            ...errorRefs(["BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "SERVICE_UNAVAILABLE"]) },
+        },
+        post: {
+          operationId: "writeOccurrenceLifecycle",
+          summary: "Editar, enviar à Lixeira ou restaurar uma ocorrência",
+          security: [{ supabaseSession: [] }],
+          "x-implementation-status": "implemented-local-development",
+          requestBody: { required: true, content: { "application/json": { schema: jsonSchema(occurrenceLifecycleWrite) } } },
+          responses: { "200": { description: "Operação administrativa confirmada pelo PostgreSQL.",
+            content: { "application/json": { schema: jsonSchema(successSchema(managementReceipt)) } } },
             ...errorRefs(["BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "VALIDATION_ERROR",
               "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "SERVICE_UNAVAILABLE"]) },
         },

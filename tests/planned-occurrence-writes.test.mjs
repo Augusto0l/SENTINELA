@@ -80,7 +80,7 @@ test("static route inventory allows only explicitly gated write handlers under a
   const expected = new Map([
     ["ocorrencias/route.ts", "POST"], ["ocorrencias/[id]/route.ts", "PATCH"], ["ocorrencias/[id]/inativacao/route.ts", "POST"],
     ["ocorrencias/manuais/route.ts", "POST"],
-    ["ocorrencias/gestao/route.ts", "POST"],
+    ["ocorrencias/gestao/route.ts", "POST"], ["ocorrencias/ciclo/route.ts", "POST"],
     ["importacoes/pcdf/route.ts", "POST"], ["importacoes/pcdf/[id]/consolidacao/route.ts", "POST"],
     ["importacoes/pcdf/direta/route.ts", "POST"],
     ["importacoes/geral/route.ts", "POST"], ["importacoes/geral/revisao/[id]/route.ts", "PATCH"],
@@ -118,6 +118,12 @@ test("static route inventory allows only explicitly gated write handlers under a
       assert.match(source, /withOperationalDatabase\(principal, false,/)
       assert.match(source, /hostedOperationalMode\(\) && !hostedManualCreationEnabled\(\)/)
       assert.match(source, /\}, !!actor, 8000, "manual-create"\)/)
+    }
+    else if (relative === "ocorrencias/ciclo/route.ts") {
+      assert.match(source, /hasPermission\(principal\.role, "administrar"\)/)
+      assert.match(source, /origin"\) !== mode\.origin/)
+      assert.match(source, /withOperationalDatabase\(principal, false,/)
+      assert.match(source, /sentinela_lixeira\.mutar\(\$1\)/)
     }
     else if (relative === "ocorrencias/gestao/route.ts") {
       assert.match(source, /occurrenceManagementMode\(\)/)

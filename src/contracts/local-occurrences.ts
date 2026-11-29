@@ -80,6 +80,7 @@ export const localOccurrenceRow = z.strictObject({
   ordinal: z.number().int().positive().nullable(), pendencias: countSchema.nullable(),
   naturezasOriginais: z.array(z.string()).optional(),
   acoes: z.strictObject({ editar: z.boolean(), inativar: z.boolean(), consolidar: z.boolean().optional() }).optional(),
+  gerenciamento: z.literal(true).optional(),
 })
 export const localOccurrenceList = z.strictObject({
   pagina: z.number().int().positive(), total: countSchema,

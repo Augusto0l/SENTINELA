@@ -8,6 +8,7 @@ import {
 import { z } from "zod"
 import { consolidatedOccurrenceDetail, localOccurrencesPath, type LocalOccurrencesQuery } from "@/contracts/local-occurrences"
 import { managementPath } from "@/contracts/occurrence-management"
+import { occurrenceLifecyclePath } from "@/contracts/occurrence-lifecycle"
 import { successSchema } from "@/contracts/common"
 import { CATALOG_PATHS, catalogResponseSchemas, type CatalogKind, type CatalogData } from "@/contracts/persistent-catalogs"
 
@@ -134,6 +135,12 @@ export async function readConsolidatedOccurrence(id: string, area: "consolidadas
 export async function readManagement<T>(query: object, schema: z.ZodType<T>, signal: AbortSignal) {
   const search = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))
   const result = await get(managementPath + "?" + search, successSchema(schema), signal, fetch) as { data: T }
+  return result.data
+}
+
+export async function readOccurrenceLifecycle<T>(query: object, schema: z.ZodType<T>, signal: AbortSignal) {
+  const search = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))
+  const result = await get(occurrenceLifecyclePath + "?" + search, successSchema(schema), signal, fetch) as { data: T }
   return result.data
 }
 export async function readCatalog(kind: CatalogKind, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<CatalogData> {

@@ -101,6 +101,25 @@
 .tableScroll th[aria-sort="descending"] button::after { content: " ↓"; color: var(--theme-60a5fa); }
 .detailButton { color: var(--theme-60a5fa); text-decoration: underline; text-underline-offset: 2px; }
 .rowActions { display: grid; gap: 8px; justify-items: start; }
+.lifecycleEdit, .trashDelete, .trashRestore {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 7px 11px; min-height: 34px; border: 1px solid currentColor; border-radius: 8px;
+  color: var(--trash-action); font-size: 13px; font-weight: 650; white-space: nowrap;
+}
+.lifecycleEdit { --trash-action: var(--theme-60a5fa); }
+.trashDelete { --trash-action: var(--theme-f87171); }
+.trashRestore { --trash-action: #15803d; }
+:global([data-theme="escuro"]) .trashRestore { --trash-action: #4ade80; }
+.lifecycleEdit:hover, .trashDelete:hover, .trashRestore:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.trashSubmit { color: white; background: #b91c1c; }
+.trashSubmit:hover { background: #991b1b; }
+.trashNotice { margin-top: 16px; }
+.trashMetrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.trashMetrics > div { font-size: 13px; }
+.trashMetrics strong { display: block; margin-top: 4px; font-size: clamp(17px, 1.7vw, 23px); }
+.tableScroll tbody tr.trashExpiring { background: color-mix(in srgb, var(--theme-facc15) 8%, transparent); }
+.trashNatureRow { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.trashNatureRow > label:first-child { flex: 1 1 220px; }
 .managementForm { display: grid; gap: 12px; margin: 14px 0 0; border: 0; padding: 0; min-width: 0; }
 .managementForm label { display: grid; gap: 6px; font-size: 13px; overflow-wrap: anywhere; }
 .managementForm :is(input, textarea) { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--theme-1e3a5f);

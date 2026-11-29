@@ -54,7 +54,7 @@ export async function validateApiContracts() {
   )
   const local = ["getPersistentOccurrence", "listPersistentOccurrences", "listPersistentRegions", "listPersistentNatures",
     "readPersistentAnalytics", "readLocalOccurrenceWorkspace", "listManualOccurrenceCatalog", "readOccurrenceManagement", "writeOccurrenceManagement",
-    "readPcdfHistoricalImport", "approvePcdfHistoricalImport"]
+    "readPcdfHistoricalImport", "approvePcdfHistoricalImport", "readOccurrenceLifecycle", "writeOccurrenceLifecycle"]
   const isolated = ["listSyntheticPcdfLots", "uploadSyntheticPcdf", "promoteSyntheticPcdf", "createLocalManualOccurrence"]
   const hosted = ["listSyntheticPcdfReview", "decideSyntheticPcdfReview"]
   for (const operation of operations) {

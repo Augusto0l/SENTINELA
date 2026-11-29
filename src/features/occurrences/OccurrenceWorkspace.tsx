@@ -21,12 +21,14 @@ import {
 import styles from "./OccurrenceWorkspace.module.css"
 import { AssociationHistory, ImportedFiles, OccurrenceAction } from "@/features/occurrences/OccurrenceManagement"
 import OccurrenceOverview from "./OccurrenceOverview"
+import OccurrenceTrash, { OccurrenceLifecycleAction } from "./OccurrenceTrash"
 
 const tabs = [
   { id: "consolidadas", label: "Todas as ocorrências", icon: "list" },
   { id: "pendencias", label: "Pendências", icon: "alert" },
   { id: "manuais", label: "Cadastro manual", icon: "plus" },
   { id: "arquivos", label: "Arquivos importados", icon: "folder" },
+  { id: "lixeira", label: "Lixeira", icon: "trash" },
 ] as const
 type WorkspaceTab = (typeof tabs)[number]["id"]
 const areaLabels = { consolidadas: "Todas as ocorrências", pendencias: "Pendências", manuais: "Cadastro manual" } as const
@@ -273,9 +275,9 @@ export function ConsolidatedDetail({ id, area, onClose, mapPosition, fromMap = f
   </ImportDialog>
 }
 
-function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, manualId, manage, admin, onChanged }: {
-  tab: Exclude<WorkspaceTab, "arquivos">; active: boolean; summary?: LocalOccurrenceSummary; onRetry: () => void
-  cycle: number; summaryFailed: boolean; manualId?: string; manage: boolean; admin: boolean; onChanged: () => void
+function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, manualId, manage, admin, lifecycle, onChanged }: {
+  tab: keyof typeof areaLabels; active: boolean; summary?: LocalOccurrenceSummary; onRetry: () => void
+  cycle: number; summaryFailed: boolean; manualId?: string; manage: boolean; admin: boolean; lifecycle: boolean; onChanged: () => void
 }) {
   const pending = tab === "pendencias"
   const manual = tab === "manuais"
@@ -446,10 +448,14 @@ function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, man
                   event.currentTarget.focus({ preventScroll: true })
                   setSelected(row)
                 }} aria-label={"Ver detalhes · " + (row.identificacao || (row.ordinal ? "registro " + row.ordinal : row.id))} />
-                  {manage && row.acoes?.editar && <button type="button" className={styles.detailButton}
-                    onClick={() => setAction({ id: row.id, edit: true })}>{admin ? "Editar" : "Editar ocorrência"}</button>}
-                  {manage && row.acoes?.inativar && <button type="button" className={styles.detailButton}
-                    onClick={() => setAction({ id: row.id, edit: false })}>{admin ? "Excluir" : "Inativar ocorrência"}</button>}
+                  {admin && (lifecycle ? row.gerenciamento : manage && row.acoes?.editar) &&
+                    <button type="button" className={styles.lifecycleEdit} onClick={() => setAction({ id: row.id, edit: true })}>
+                      <NavigationIcon name="pencil" size={17} /> Editar
+                    </button>}
+                  {admin && (lifecycle ? row.gerenciamento : manage && row.acoes?.inativar) &&
+                    <button type="button" className={styles.trashDelete} onClick={() => setAction({ id: row.id, edit: false })}>
+                      <NavigationIcon name="trash" size={17} /> Excluir
+                    </button>}
                   {manage && row.acoes?.consolidar && <button type="button" className={styles.detailButton}
                     onClick={() => setAction({ id: row.id, edit: false, publish: true })}>Validar e publicar</button>}
                 </div></td>
@@ -465,14 +471,18 @@ function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, man
       provenance={manual ? undefined : { allowed: enhanced && !!summary?.canImport, manage }}
       onClose={() => setSelected(undefined)} />}
     {manual && active && openId && <ConsolidatedDetail id={openId} area="manuais" onClose={() => setOpenId(undefined)} />}
-    {active && manage && action && <OccurrenceAction area={area} {...action} excludeFromActive={admin} onClose={() => setAction(undefined)}
-      onSaved={() => { setAction(undefined); onChanged() }} />}
+    {active && admin && action && (lifecycle && !action.publish
+      ? <OccurrenceLifecycleAction id={action.id} operation={action.edit ? "editar" : "excluir"} onClose={() => setAction(undefined)}
+        onSaved={() => { setAction(undefined); onChanged() }} />
+      : manage && <OccurrenceAction area={area} {...action} excludeFromActive={admin} onClose={() => setAction(undefined)}
+        onSaved={() => { setAction(undefined); onChanged() }} />)}
   </section>
 }
 
-export default function OccurrenceWorkspace({ canReadStaging, manualId, fileId, consolidatedId, management, admin, canManageManual, manualOperational = false }: {
+export default function OccurrenceWorkspace({ canReadStaging, manualId, fileId, consolidatedId, management, admin, canManageManual,
+  manualOperational = false, lifecycle = false }: {
   canReadStaging: boolean; manualId?: string; fileId?: string; management: boolean; admin: boolean; canManageManual: boolean
-  manualOperational?: boolean; consolidatedId?: string
+  manualOperational?: boolean; consolidatedId?: string; lifecycle?: boolean
 }) {
   const [area, setArea] = useState<WorkspaceTab>(consolidatedId ? "consolidadas"
     : fileId && canReadStaging ? "arquivos" : manualId ? "manuais" : "consolidadas")
@@ -492,17 +502,18 @@ export default function OccurrenceWorkspace({ canReadStaging, manualId, fileId, 
       {saved && <p role="status">Alteração registrada com auditoria.</p>}
       {summary.error && <div className={styles.panel}><ReadError error={summary.error} retry={retry} /></div>}
       <nav className={styles.workspaceTabs} aria-label="Modo de consulta">
-        {tabs.map(({ id, label, icon }) => <button key={id} type="button"
+        {tabs.filter(tab => tab.id !== "lixeira" || (admin && lifecycle)).map(({ id, label, icon }) => <button key={id} type="button"
           aria-controls={"consulta-" + id} aria-pressed={area === id} onClick={() => { setArea(id); setSaved(false) }}>
           <NavigationIcon name={icon} size={22} />{label}
         </button>)}
       </nav>
       {(["consolidadas", "pendencias", "manuais"] as const).map(tab => <Consultation key={tab} tab={tab} active={area === tab}
-        summary={summary.data} onRetry={retry} cycle={cycle} summaryFailed={!!summary.error} manualId={manualId} admin={admin}
+        summary={summary.data} onRetry={retry} cycle={cycle} summaryFailed={!!summary.error} manualId={manualId} admin={admin} lifecycle={lifecycle}
         manage={tab === "manuais" ? (management || manualOperational) && canManageManual : (management || manualOperational) && admin}
         onChanged={onChanged} />)}
       <ImportedFiles active={area === "arquivos"} canRead={canReadStaging} admin={admin}
         cycle={cycle} onChanged={onChanged} onRetry={retry} fileId={fileId} />
+      {admin && lifecycle && <OccurrenceTrash active={area === "lixeira"} cycle={cycle} onChanged={onChanged} />}
     </div>
     {consolidatedId && dismissedId !== consolidatedId && <ConsolidatedDetail key={consolidatedId}
       id={consolidatedId} area="consolidadas" fromMap onClose={() => setDismissedId(consolidatedId)} />}

@@ -24,7 +24,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{
       management={!!occurrenceManagementMode()} admin={hasPermission(principal.role, "administrar")}
       manualOperational={!occurrenceManagementMode() && !!manualOperationalMode()
         && (!hosted || hostedManualManagementEnabled(principal.role)) && principal.source === "supabase"}
-      canManageManual={hasPermission(principal.role, "editar") && hasPermission(principal.role, "inativar")}
+      canManageManual={hasPermission(principal.role, "administrar")}
+      lifecycle={!!hosted && principal.source === "supabase" && principal.role === "Administrador"
+        && hostedManualManagementEnabled(principal.role)}
       manualId={z.uuid().safeParse(query.manual).data} fileId={z.uuid().safeParse(query.lote).data}
       consolidatedId={z.uuid().safeParse(query.ocorrencia).data} />;
   }

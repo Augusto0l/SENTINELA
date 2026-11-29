@@ -92,8 +92,10 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
   const hosted = hostedOperationalMode()
   const actor = query.view === "importados" && (hosted || operationalOccurrenceManagementMode()) ? operationalActor(principal) : null
   const adminPanel = query.view === "painel-lista" && hasPermission(principal.role, "administrar")
+  const lifecycle = hosted && hostedManualManagementEnabled(principal.role) && hasPermission(principal.role, "administrar")
+    && (adminPanel || query.view === "manuais")
   const manualAuthor = !synthetic && (query.view === "manuais" || query.view === "consolidadas" || adminPanel) && manualOperationalMode()
-    && (!hosted || hostedManualManagementEnabled(principal.role)) && hasPermission(principal.role, "editar") ? manualActor(principal) : null
+    && (!hosted || hosted.write) && hasPermission(principal.role, "administrar") ? manualActor(principal) : null
   if (query.view === "importados" && query.lote && !synthetic && !actor) throw new LocalOccurrenceForbidden()
   try {
     return await withOperationalDatabase(principal, true, async client => {
@@ -117,9 +119,12 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
         return occurrenceOrigins.parse(row?.data)
       }
       if (query.view === "detalhe") {
+        const consolidate = query.area === "manuais" ? "sentinela_ocorrencias_manual.detalhe($1)"
+          : "sentinela_ocorrencias_local.detalhe($1,$2)"
+        const value = hosted && query.area !== "importados" ? `sentinela_lixeira.detalhe_efetivo(${consolidate})` : consolidate
         const { rows: [row] } = query.area === "manuais"
-          ? await client.query("SELECT sentinela_ocorrencias_manual.detalhe($1) AS data", [query.id])
-          : await client.query("SELECT sentinela_ocorrencias_local.detalhe($1,$2) AS data", [query.area, query.id])
+          ? await client.query(`SELECT ${value} AS data`, [query.id])
+          : await client.query(`SELECT ${value} AS data`, [query.area, query.id])
         const schema = query.area === "importados" ? importedOccurrenceDetail : consolidatedOccurrenceDetail
         return row?.data === null ? null : schema.parse(row?.data)
       }
@@ -132,6 +137,12 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
         ? await client.query("SELECT sentinela_ocorrencias_manual.lista($1,$2,$3,$4) AS data", [filters, pagina, ordenar, direcao])
         : await client.query("SELECT sentinela_ocorrencias_local.lista($1,$2,$3,$4,$5) AS data", [view, filters, pagina, ordenar, direcao])
       const list = localOccurrenceList.parse(row?.data)
+      if (lifecycle && list.itens.length) {
+        const { rows: [eligible] } = await client.query<{ data: string[] }>("SELECT sentinela_lixeira.permitidas($1) AS data",
+          [list.itens.map(item => item.id)])
+        const ids = new Set(eligible?.data)
+        for (const item of list.itens) if (ids.has(item.id)) item.gerenciamento = true
+      }
       const lot = query.view === "importados" ? query.lote?.toLowerCase() : undefined
       if (lot && list.itens.some(item => item.lote !== lot))
         throw new DatabaseUnavailable()
@@ -139,11 +150,7 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
       const mayHaveManual = view !== "painel-lista" || list.itens.some(item => item.competencia === null)
       if (manualAuthor && list.itens.length && mayHaveManual && await manualOperationalReady(client, manualAuthor)) {
         const { rows: [managed] } = await client.query("SELECT sentinela_ocorrencias_manual.acoes($1) AS data", [list])
-        const result = localOccurrenceList.parse(managed?.data)
-        if (hosted?.write === false) {
-          for (const item of result.itens) if (item.acoes) delete item.acoes.consolidar
-        }
-        return result
+        return localOccurrenceList.parse(managed?.data)
       }
       const canManage = view === "manuais" ? hasPermission(principal.role, "editar") : hasPermission(principal.role, "administrar")
       if (canManage && (synthetic || (operational && lot && (!hosted || hostedImportMode()?.write))) && list.itens.length) {

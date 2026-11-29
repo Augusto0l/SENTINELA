@@ -17,7 +17,7 @@ import {
   operationalPurgePreview, operationalReviewDraft, OperationalLotScopeUnavailable,
 } from "@/lib/db/operational-import-review"
 import { JsonLimitExceeded, readBoundedJson } from "@/lib/http/read-json"
-import { cloneDatabasePort, hostedImportMode, hostedManualManagementEnabled, hostedOperationalMode } from "@/lib/db/pcdf-direct-mode"
+import { cloneDatabasePort, hostedImportMode, hostedOperationalMode } from "@/lib/db/pcdf-direct-mode"
 import { getHostedImportPrincipal, hostedImportActor, withHostedImportDatabase } from "@/lib/db/hosted-import-db"
 import { januaryPurgeBackup } from "@/lib/db/january-purge-backup"
 
@@ -64,8 +64,7 @@ export async function GET(request: Request) {
   const manualOperating = !occurrenceManagementMode() && manualOperationalMode()
   if (manualOperating && (query.view === "manuais" || query.view === "consolidadas")) {
     const actor = manualActor(principal)
-    if (host !== new URL(manualOperating.origin).host || !actor || !hasPermission(principal.role, "editar")
-      || (query.view === "consolidadas" && !hasPermission(principal.role, "administrar")))
+    if (host !== new URL(manualOperating.origin).host || !actor || !hasPermission(principal.role, "administrar"))
       return apiError("FORBIDDEN", "Gestão manual indisponível para esta sessão.")
     try {
       const data = await withOperationalDatabase(principal, true, async client => {
@@ -230,12 +229,9 @@ async function manualOperationalPOST(request: Request, mode: NonNullable<ReturnT
   if (command.acao !== "editar_manual" && command.acao !== "inativar_manual" && command.acao !== "inativar_consolidada"
     && command.acao !== "consolidar_manual") return null
   const hosted = hostedOperationalMode()
-  if (hosted && (command.acao === "consolidar_manual" ? !hosted.write : !hostedManualManagementEnabled(principal.role)))
-    return apiError("FORBIDDEN", managementWriteBlocked)
-  const permission = command.acao === "editar_manual" ? "editar" : command.acao === "consolidar_manual" ? "administrar" : "inativar"
-  if (!hasPermission(principal.role, permission)
-    || (command.acao === "inativar_consolidada" && !hasPermission(principal.role, "administrar")))
-    return apiError("FORBIDDEN", "Operação indisponível para este perfil.")
+  if (!hasPermission(principal.role, "administrar") || (hosted && command.acao !== "consolidar_manual"))
+    return apiError("FORBIDDEN", "Use a gestão de ocorrências para editar, excluir ou restaurar registros.")
+  if (hosted && !hosted.write) return apiError("FORBIDDEN", managementWriteBlocked)
   if (command.confirmacao !== command.id) return apiError("VALIDATION_ERROR", "Confirme o identificador do registro selecionado.")
   if (command.acao === "editar_manual") {
     const { data, horario } = nowInDf()
