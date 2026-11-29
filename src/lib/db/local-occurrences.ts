@@ -9,7 +9,7 @@ import {
 } from "@/contracts/local-occurrences"
 import { directHash } from "@/contracts/pcdf-direct"
 import { DatabaseUnavailable } from "@/lib/db/config"
-import { cloneDatabasePort, directDatabase, directDatabasePort, directPcdfMode, hostedImportMode, hostedOperationalMode, integratedImportMode } from "@/lib/db/pcdf-direct-mode"
+import { cloneDatabasePort, directDatabase, directDatabasePort, directPcdfMode, hostedImportMode, hostedManualManagementEnabled, hostedOperationalMode, integratedImportMode } from "@/lib/db/pcdf-direct-mode"
 import { occurrenceManagementMode, operationalOccurrenceManagementMode } from "@/lib/db/occurrence-management-mode"
 import { manualActor, manualOperationalMode, manualOperationalReady, operationalActor, operationalImportReady } from "@/lib/db/operational-import-review"
 import { withHostedOperationalDatabase } from "@/lib/db/hosted-import-db"
@@ -41,7 +41,7 @@ export class LocalOccurrenceReadOnly extends DatabaseUnavailable {}
 
 export function withOperationalDatabase<T>(principal: OperationalPrincipal, readOnly: boolean,
   run: (client: Client) => Promise<T>, operational = false, statementTimeout = 8000,
-  scope: "operational" | "manual-create" = "operational") {
+  scope: "operational" | "manual-create" | "manual-management" = "operational") {
   return hostedOperationalMode()
     ? withHostedOperationalDatabase(principal, readOnly, run, statementTimeout, scope)
     : withLocalOccurrenceDatabase(principal, readOnly, run, operational, statementTimeout)
@@ -93,7 +93,7 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
   const actor = query.view === "importados" && (hosted || operationalOccurrenceManagementMode()) ? operationalActor(principal) : null
   const adminPanel = query.view === "painel-lista" && hasPermission(principal.role, "administrar")
   const manualAuthor = !synthetic && (query.view === "manuais" || query.view === "consolidadas" || adminPanel) && manualOperationalMode()
-    && (!hosted || hosted.write) && hasPermission(principal.role, "editar") ? manualActor(principal) : null
+    && (!hosted || hostedManualManagementEnabled(principal.role)) && hasPermission(principal.role, "editar") ? manualActor(principal) : null
   if (query.view === "importados" && query.lote && !synthetic && !actor) throw new LocalOccurrenceForbidden()
   try {
     return await withOperationalDatabase(principal, true, async client => {
@@ -139,7 +139,11 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
       const mayHaveManual = view !== "painel-lista" || list.itens.some(item => item.competencia === null)
       if (manualAuthor && list.itens.length && mayHaveManual && await manualOperationalReady(client, manualAuthor)) {
         const { rows: [managed] } = await client.query("SELECT sentinela_ocorrencias_manual.acoes($1) AS data", [list])
-        return localOccurrenceList.parse(managed?.data)
+        const result = localOccurrenceList.parse(managed?.data)
+        if (hosted?.write === false) {
+          for (const item of result.itens) if (item.acoes) delete item.acoes.consolidar
+        }
+        return result
       }
       const canManage = view === "manuais" ? hasPermission(principal.role, "editar") : hasPermission(principal.role, "administrar")
       if (canManage && (synthetic || (operational && lot && (!hosted || hostedImportMode()?.write))) && list.itens.length) {

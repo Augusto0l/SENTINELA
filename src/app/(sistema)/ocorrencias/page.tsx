@@ -10,7 +10,7 @@ import OccurrenceWorkspace from "@/features/occurrences/OccurrenceWorkspace";
 import { occurrenceReadMode } from "@/lib/db/local-occurrences";
 import { occurrenceManagementMode } from "@/lib/db/occurrence-management-mode";
 import { manualOperationalMode } from "@/lib/db/operational-import-review";
-import { expectsIntegratedImport, hostedOperationalMode, integratedImportMode } from "@/lib/db/pcdf-direct-mode";
+import { expectsIntegratedImport, hostedManualManagementEnabled, hostedOperationalMode, integratedImportMode } from "@/lib/db/pcdf-direct-mode";
 import { z } from "zod";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{
@@ -22,7 +22,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{
     const query = await searchParams
     return <OccurrenceWorkspace canReadStaging={hasPermission(principal.role, "importar")}
       management={!!occurrenceManagementMode()} admin={hasPermission(principal.role, "administrar")}
-      manualOperational={!occurrenceManagementMode() && !!manualOperationalMode() && (!hosted || hosted.write) && principal.source === "supabase"}
+      manualOperational={!occurrenceManagementMode() && !!manualOperationalMode()
+        && (!hosted || hostedManualManagementEnabled(principal.role)) && principal.source === "supabase"}
       canManageManual={hasPermission(principal.role, "editar") && hasPermission(principal.role, "inativar")}
       manualId={z.uuid().safeParse(query.manual).data} fileId={z.uuid().safeParse(query.lote).data}
       consolidatedId={z.uuid().safeParse(query.ocorrencia).data} />;

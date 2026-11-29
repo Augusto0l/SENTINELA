@@ -30,6 +30,13 @@ export function hostedManualCreationEnabled(env = process.env) {
     && (env.SENTINELA_SUPABASE_MANUAL_WRITE ?? env.SENTINELA_SUPABASE_OPERATIONAL_WRITE) === "1");
 }
 
+export function hostedManualManagementEnabled(role: string, env = process.env) {
+  const mode = hostedOperationalMode(env);
+  if (!mode) return false;
+  if (role === "Administrador") return mode.write || env.SENTINELA_SUPABASE_MANUAL_MANAGEMENT_WRITE === "1";
+  return role === "Operador" && mode.write;
+}
+
 export function institutionalDatabaseMode(env = process.env) {
   return hostedOperationalMode(env) ?? integratedSupabaseMode(env);
 }

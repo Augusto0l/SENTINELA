@@ -17,7 +17,7 @@ import {
   operationalPurgePreview, operationalReviewDraft, OperationalLotScopeUnavailable,
 } from "@/lib/db/operational-import-review"
 import { JsonLimitExceeded, readBoundedJson } from "@/lib/http/read-json"
-import { cloneDatabasePort, hostedImportMode, hostedOperationalMode } from "@/lib/db/pcdf-direct-mode"
+import { cloneDatabasePort, hostedImportMode, hostedManualManagementEnabled, hostedOperationalMode } from "@/lib/db/pcdf-direct-mode"
 import { getHostedImportPrincipal, hostedImportActor, withHostedImportDatabase } from "@/lib/db/hosted-import-db"
 import { januaryPurgeBackup } from "@/lib/db/january-purge-backup"
 
@@ -229,7 +229,9 @@ async function manualOperationalPOST(request: Request, mode: NonNullable<ReturnT
   const command = parsed.data
   if (command.acao !== "editar_manual" && command.acao !== "inativar_manual" && command.acao !== "inativar_consolidada"
     && command.acao !== "consolidar_manual") return null
-  if (hostedOperationalMode()?.write === false) return apiError("FORBIDDEN", managementWriteBlocked)
+  const hosted = hostedOperationalMode()
+  if (hosted && (command.acao === "consolidar_manual" ? !hosted.write : !hostedManualManagementEnabled(principal.role)))
+    return apiError("FORBIDDEN", managementWriteBlocked)
   const permission = command.acao === "editar_manual" ? "editar" : command.acao === "consolidar_manual" ? "administrar" : "inativar"
   if (!hasPermission(principal.role, permission)
     || (command.acao === "inativar_consolidada" && !hasPermission(principal.role, "administrar")))
@@ -248,7 +250,7 @@ async function manualOperationalPOST(request: Request, mode: NonNullable<ReturnT
       if (!await manualOperationalReady(client, actor)) throw new LocalOccurrenceReadOnly()
       const { rows: [row] } = await client.query(manualStatements[action], [payload, actor.account, actor.subject])
       return managementReceipt.parse(row?.data)
-    }, true)
+    }, true, 8000, "manual-management")
     return success(result, true)
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "23514")
