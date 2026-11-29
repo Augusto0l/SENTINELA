@@ -273,9 +273,9 @@ export function ConsolidatedDetail({ id, area, onClose, mapPosition, fromMap = f
   </ImportDialog>
 }
 
-function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, manualId, manage, onChanged }: {
+function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, manualId, manage, admin, onChanged }: {
   tab: Exclude<WorkspaceTab, "arquivos">; active: boolean; summary?: LocalOccurrenceSummary; onRetry: () => void
-  cycle: number; summaryFailed: boolean; manualId?: string; manage: boolean; onChanged: () => void
+  cycle: number; summaryFailed: boolean; manualId?: string; manage: boolean; admin: boolean; onChanged: () => void
 }) {
   const pending = tab === "pendencias"
   const manual = tab === "manuais"
@@ -337,69 +337,74 @@ function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, man
       <h2 id={labelId}>{label}</h2>
       <p>{summary.canImport ? "Consulta de pendências indisponível." : "A consulta de pendências está disponível para Administrador e Operador."}</p>
     </div> : <>
-      <form className={`${styles.panel} ${styles.filtersPanel}`} onSubmit={apply}>
-        <h2><NavigationIcon name="filter" size={25} />Filtros da consulta</h2>
-        <fieldset disabled={!editable} className={styles.filterSet}>
-          <div className={styles.filterGrid}>
-            <label>{fieldTitle("search", "Buscar por identificação")}
-              <span className={styles.searchField}><NavigationIcon name="search" size={20} />
-                <input type="search" maxLength={240} placeholder="Número, unidade ou ID"
-                  value={draft.identificacao} onChange={event => change("identificacao", event.target.value)} />
-              </span>
-            </label>
-            {!manual && <>
-              <label>{fieldTitle("pin", "Região Administrativa")}<select value={draft.ra} onChange={event => change("ra", event.target.value)}>
-                <option value="">Todas as regiões</option>
-                {summary?.rasConsolidadas.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-                {!!summary?.rasOriginais?.length && <optgroup label="RA informada pela PCDF">
-                  {summary.rasOriginais.map(name => <option key={name} value={"pcdf:" + name}>{name}</option>)}
-                </optgroup>}
-              </select></label>
-              <label>{fieldTitle("layers", "Natureza criminal")}<select value={draft.natureza} onChange={event => change("natureza", event.target.value)}>
-                <option value="">Todas as naturezas</option>
-                {natures.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-              </select></label>
-              <label>{fieldTitle("calendar", "Competência")}<select disabled={!enhanced} value={draft.competencia}
-                onChange={event => change("competencia", event.target.value)}>
-                <option value="">Todas as competências</option>
-                {summary?.competencias?.map(month => <option key={month} value={month}>{formatMonth(month)}</option>)}
-              </select></label>
-            </>}
-          </div>
-          <div className={styles.filterSecond}>
-            {!manual && <div className={`${styles.filterGrid} ${styles.extraFilters}`}>
-              <label>{fieldTitle("layers", "Quantidade de naturezas")}<select disabled={!enhanced} value={draft.quantidade}
-                onChange={event => change("quantidade", event.target.value)}>
-                <option value="">Todas</option><option value="unica">Natureza única</option>
-                <option value="multiplas">Múltiplas naturezas</option>
-              </select></label>
-              <label>{fieldTitle("shield", "Situação da ocorrência")}<select disabled={!enhanced || !summary?.canImport || pending}
-                value={pending ? "com" : draft.pendencias} onChange={event => change("pendencias", event.target.value)}>
-                <option value="">Todas as situações</option><option value="com">Com pendências</option>
-                <option value="sem">Sem pendências</option>
-              </select></label>
-            </div>}
-            <div className={styles.filterButtons}>
-              <Button type="submit" size="sm"><NavigationIcon name="search" size={20} />Aplicar filtros</Button>
-              <Button size="sm" variant="outline" onClick={clear}><NavigationIcon name="refresh" size={20} />Limpar filtros</Button>
-              <button className={styles.advancedToggle} type="button" aria-expanded={draftAdvanced}
-                aria-controls={labelId + "-filtros"} onClick={() => setDraftAdvanced(value => !value)}>
-                Filtros avançados <NavigationIcon name="chevron" size={17} />
-              </button>
+      <details className={`${styles.panel} ${styles.filtersPanel}`}>
+        <summary className={styles.filtersHeading}>
+          <h2><NavigationIcon name="filter" size={25} />Filtros da consulta
+            <NavigationIcon name="chevron" size={19} /></h2>
+        </summary>
+        <form className={styles.filtersForm} onSubmit={apply}>
+          <fieldset disabled={!editable} className={styles.filterSet}>
+            <div className={styles.filterGrid}>
+              <label>{fieldTitle("search", "Buscar por identificação")}
+                <span className={styles.searchField}><NavigationIcon name="search" size={20} />
+                  <input type="search" maxLength={240} placeholder="Número, unidade ou ID"
+                    value={draft.identificacao} onChange={event => change("identificacao", event.target.value)} />
+                </span>
+              </label>
+              {!manual && <>
+                <label>{fieldTitle("pin", "Região Administrativa")}<select value={draft.ra} onChange={event => change("ra", event.target.value)}>
+                  <option value="">Todas as regiões</option>
+                  {summary?.rasConsolidadas.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  {!!summary?.rasOriginais?.length && <optgroup label="RA informada pela PCDF">
+                    {summary.rasOriginais.map(name => <option key={name} value={"pcdf:" + name}>{name}</option>)}
+                  </optgroup>}
+                </select></label>
+                <label>{fieldTitle("layers", "Natureza criminal")}<select value={draft.natureza} onChange={event => change("natureza", event.target.value)}>
+                  <option value="">Todas as naturezas</option>
+                  {natures.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select></label>
+                <label>{fieldTitle("calendar", "Competência")}<select disabled={!enhanced} value={draft.competencia}
+                  onChange={event => change("competencia", event.target.value)}>
+                  <option value="">Todas as competências</option>
+                  {summary?.competencias?.map(month => <option key={month} value={month}>{formatMonth(month)}</option>)}
+                </select></label>
+              </>}
             </div>
-          </div>
-          <div id={labelId + "-filtros"} className={`${styles.filterGrid} ${styles.advancedFields}`} hidden={!draftAdvanced}>
-            <label>Data inicial<input type="date" value={draft.dataInicial} onChange={event => change("dataInicial", event.target.value)} /></label>
-            <label>Data final<input type="date" value={draft.dataFinal} onChange={event => change("dataFinal", event.target.value)} /></label>
-            {!manual && categories.length > 0 && <label>Categoria agrupada<select value={draft.categoria}
-              onChange={event => change("categoria", event.target.value)}>
-              <option value="">Todas as categorias</option>
-              {categories.map(name => <option key={name} value={name}>{name}</option>)}
-            </select></label>}
-          </div>
-          {validation && <p className={styles.validation} role="alert">{validation}</p>}
-        </fieldset>
-      </form>
+            <div className={styles.filterSecond}>
+              {!manual && <div className={`${styles.filterGrid} ${styles.extraFilters}`}>
+                <label>{fieldTitle("layers", "Quantidade de naturezas")}<select disabled={!enhanced} value={draft.quantidade}
+                  onChange={event => change("quantidade", event.target.value)}>
+                  <option value="">Todas</option><option value="unica">Natureza única</option>
+                  <option value="multiplas">Múltiplas naturezas</option>
+                </select></label>
+                <label>{fieldTitle("shield", "Situação da ocorrência")}<select disabled={!enhanced || !summary?.canImport || pending}
+                  value={pending ? "com" : draft.pendencias} onChange={event => change("pendencias", event.target.value)}>
+                  <option value="">Todas as situações</option><option value="com">Com pendências</option>
+                  <option value="sem">Sem pendências</option>
+                </select></label>
+              </div>}
+              <div className={styles.filterButtons}>
+                <Button type="submit" size="sm"><NavigationIcon name="search" size={20} />Aplicar filtros</Button>
+                <Button size="sm" variant="outline" onClick={clear}><NavigationIcon name="refresh" size={20} />Limpar filtros</Button>
+                <button className={styles.advancedToggle} type="button" aria-expanded={draftAdvanced}
+                  aria-controls={labelId + "-filtros"} onClick={() => setDraftAdvanced(value => !value)}>
+                  Filtros avançados <NavigationIcon name="chevron" size={17} />
+                </button>
+              </div>
+            </div>
+            <div id={labelId + "-filtros"} className={`${styles.filterGrid} ${styles.advancedFields}`} hidden={!draftAdvanced}>
+              <label>Data inicial<input type="date" value={draft.dataInicial} onChange={event => change("dataInicial", event.target.value)} /></label>
+              <label>Data final<input type="date" value={draft.dataFinal} onChange={event => change("dataFinal", event.target.value)} /></label>
+              {!manual && categories.length > 0 && <label>Categoria agrupada<select value={draft.categoria}
+                onChange={event => change("categoria", event.target.value)}>
+                <option value="">Todas as categorias</option>
+                {categories.map(name => <option key={name} value={name}>{name}</option>)}
+              </select></label>}
+            </div>
+            {validation && <p className={styles.validation} role="alert">{validation}</p>}
+          </fieldset>
+        </form>
+      </details>
 
       <section className={`${styles.panel} ${styles.resultsPanel}`} aria-labelledby={labelId} aria-busy={editable && loading}>
         <div className={styles.panelHeading}>
@@ -442,9 +447,9 @@ function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, man
                   setSelected(row)
                 }} aria-label={"Ver detalhes · " + (row.identificacao || (row.ordinal ? "registro " + row.ordinal : row.id))} />
                   {manage && row.acoes?.editar && <button type="button" className={styles.detailButton}
-                    onClick={() => setAction({ id: row.id, edit: true })}>Editar ocorrência</button>}
+                    onClick={() => setAction({ id: row.id, edit: true })}>{admin ? "Editar" : "Editar ocorrência"}</button>}
                   {manage && row.acoes?.inativar && <button type="button" className={styles.detailButton}
-                    onClick={() => setAction({ id: row.id, edit: false })}>Inativar ocorrência</button>}
+                    onClick={() => setAction({ id: row.id, edit: false })}>{admin ? "Excluir" : "Inativar ocorrência"}</button>}
                   {manage && row.acoes?.consolidar && <button type="button" className={styles.detailButton}
                     onClick={() => setAction({ id: row.id, edit: false, publish: true })}>Validar e publicar</button>}
                 </div></td>
@@ -460,7 +465,7 @@ function Consultation({ tab, active, summary, onRetry, cycle, summaryFailed, man
       provenance={manual ? undefined : { allowed: enhanced && !!summary?.canImport, manage }}
       onClose={() => setSelected(undefined)} />}
     {manual && active && openId && <ConsolidatedDetail id={openId} area="manuais" onClose={() => setOpenId(undefined)} />}
-    {active && manage && action && <OccurrenceAction area={area} {...action} onClose={() => setAction(undefined)}
+    {active && manage && action && <OccurrenceAction area={area} {...action} excludeFromActive={admin} onClose={() => setAction(undefined)}
       onSaved={() => { setAction(undefined); onChanged() }} />}
   </section>
 }
@@ -493,7 +498,7 @@ export default function OccurrenceWorkspace({ canReadStaging, manualId, fileId, 
         </button>)}
       </nav>
       {(["consolidadas", "pendencias", "manuais"] as const).map(tab => <Consultation key={tab} tab={tab} active={area === tab}
-        summary={summary.data} onRetry={retry} cycle={cycle} summaryFailed={!!summary.error} manualId={manualId}
+        summary={summary.data} onRetry={retry} cycle={cycle} summaryFailed={!!summary.error} manualId={manualId} admin={admin}
         manage={tab === "manuais" ? (management || manualOperational) && canManageManual : (management || manualOperational) && admin}
         onChanged={onChanged} />)}
       <ImportedFiles active={area === "arquivos"} canRead={canReadStaging} admin={admin}

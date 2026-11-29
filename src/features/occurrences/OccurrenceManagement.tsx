@@ -535,13 +535,14 @@ export function AssociationHistory({ data }: { data: ManagedOccurrence }) {
   </section>
 }
 
-export function OccurrenceAction({ area, id, edit, publish = false, onClose, onSaved, lot }: {
-  area: OccurrenceArea; id: string; edit: boolean; publish?: boolean; onClose: () => void; onSaved: () => void; lot?: string
+export function OccurrenceAction({ area, id, edit, publish = false, excludeFromActive = false, onClose, onSaved, lot }: {
+  area: OccurrenceArea; id: string; edit: boolean; publish?: boolean; excludeFromActive?: boolean
+  onClose: () => void; onSaved: () => void; lot?: string
 }) {
   const manual = area === "manuais"
   const imported = area === "importados"
   const title = publish ? "Validar e publicar ocorrência" : edit ? imported ? "Corrigir associação" : "Editar ocorrência"
-    : imported ? "Inativar associação" : "Inativar ocorrência"
+    : imported ? "Inativar associação" : excludeFromActive ? "Excluir das consultas ativas" : "Inativar ocorrência"
   const read = useCallback((signal: AbortSignal) => readManagement({ view: area, id }, managedOccurrence, signal), [area, id])
   const [retry, setRetry] = useState(0)
   const { data, loading, error } = useRead(id, read, retry)

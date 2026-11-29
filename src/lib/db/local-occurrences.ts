@@ -91,7 +91,8 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
   const synthetic = occurrenceManagementMode()
   const hosted = hostedOperationalMode()
   const actor = query.view === "importados" && (hosted || operationalOccurrenceManagementMode()) ? operationalActor(principal) : null
-  const manualAuthor = !synthetic && (query.view === "manuais" || query.view === "consolidadas") && manualOperationalMode()
+  const adminPanel = query.view === "painel-lista" && hasPermission(principal.role, "administrar")
+  const manualAuthor = !synthetic && (query.view === "manuais" || query.view === "consolidadas" || adminPanel) && manualOperationalMode()
     && (!hosted || hosted.write) && hasPermission(principal.role, "editar") ? manualActor(principal) : null
   if (query.view === "importados" && query.lote && !synthetic && !actor) throw new LocalOccurrenceForbidden()
   try {
@@ -115,12 +116,6 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
         const { rows: [row] } = await client.query("SELECT sentinela_ocorrencias_local.painel_proveniencia($1) AS data", [query.id])
         return occurrenceOrigins.parse(row?.data)
       }
-      if (query.view === "painel-lista") {
-        const { view, pagina, ordenar, direcao, ...filters } = query
-        const { rows: [row] } = await client.query("SELECT sentinela_ocorrencias_local.painel_lista($1,$2,$3,$4) AS data",
-          [{ ...filters, view }, pagina, ordenar, direcao])
-        return localOccurrenceList.parse(row?.data)
-      }
       if (query.view === "detalhe") {
         const { rows: [row] } = query.area === "manuais"
           ? await client.query("SELECT sentinela_ocorrencias_manual.detalhe($1) AS data", [query.id])
@@ -131,14 +126,18 @@ export async function queryLocalOccurrences(principal: OperationalPrincipal, que
       const operational = actor && await operationalImportReady(client, actor)
       if (query.view === "importados" && query.lote && !synthetic && !operational) throw new LocalOccurrenceForbidden()
       const { view, pagina, ordenar, direcao, ...filters } = query
-      const { rows: [row] } = view === "manuais"
+      const { rows: [row] } = view === "painel-lista"
+        ? await client.query("SELECT sentinela_ocorrencias_local.painel_lista($1,$2,$3,$4) AS data", [filters, pagina, ordenar, direcao])
+        : view === "manuais"
         ? await client.query("SELECT sentinela_ocorrencias_manual.lista($1,$2,$3,$4) AS data", [filters, pagina, ordenar, direcao])
         : await client.query("SELECT sentinela_ocorrencias_local.lista($1,$2,$3,$4,$5) AS data", [view, filters, pagina, ordenar, direcao])
       const list = localOccurrenceList.parse(row?.data)
       const lot = query.view === "importados" ? query.lote?.toLowerCase() : undefined
       if (lot && list.itens.some(item => item.lote !== lot))
         throw new DatabaseUnavailable()
-      if (manualAuthor && list.itens.length && await manualOperationalReady(client, manualAuthor)) {
+      // A competência da lista vem de um vínculo importado. Só cadastros manuais admitem estas ações.
+      const mayHaveManual = view !== "painel-lista" || list.itens.some(item => item.competencia === null)
+      if (manualAuthor && list.itens.length && mayHaveManual && await manualOperationalReady(client, manualAuthor)) {
         const { rows: [managed] } = await client.query("SELECT sentinela_ocorrencias_manual.acoes($1) AS data", [list])
         return localOccurrenceList.parse(managed?.data)
       }

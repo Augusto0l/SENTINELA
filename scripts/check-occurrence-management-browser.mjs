@@ -365,9 +365,12 @@ async function exercise() {
     await assertNoWrites(oper);
     await oper.getByRole("button", { name: "Cadastro manual", exact: true }).click();
     const manualPanel = oper.locator("#consulta-manuais");
+    await manualPanel.locator("summary").click();
     await manualPanel.getByLabel("Buscar por identificação").fill(id);
     await manualPanel.getByRole("button", { name: "Aplicar filtros", exact: true }).click();
     const manual = manualPanel.getByRole("row").filter({ hasText: id });
+    await manual.waitFor();
+    assert.equal(await manual.getByRole("button", { name: /^(Editar|Excluir)$/ }).count(), 0);
     await manual.getByRole("button", { name: "Editar ocorrência", exact: true }).click();
     const edit = oper.getByRole("dialog", { name: "Editar ocorrência" });
     assert.equal(await edit.getByLabel("CEP *", { exact: true }).inputValue(), "70070-010");

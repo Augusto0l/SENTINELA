@@ -472,7 +472,7 @@ try {
   await dialog.getByText("Endereço digitado de teste", { exact: true }).waitFor()
   await page.keyboard.press("Escape")
   const row = page.locator("#consulta-manuais").getByRole("row").filter({ hasText: createdId })
-  await row.getByRole("button", { name: "Editar ocorrência", exact: true }).click()
+  await row.getByRole("button", { name: "Editar", exact: true }).click()
   const edit = page.getByRole("dialog", { name: "Editar ocorrência" })
   assert.equal(await edit.locator("#manual-cep").inputValue(), "70070-010")
   assert.equal(await edit.locator("#manual-numero").inputValue(), "20")
